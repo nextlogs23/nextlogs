@@ -294,6 +294,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
   const [query, setQuery] = useState("");
   const [serviceQuery, setServiceQuery] = useState("");
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
+  const [offerModalOpen, setOfferModalOpen] = useState(false);
 
   useEffect(() => {
     const historyRequest = isRental
@@ -310,16 +311,18 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
   }, [isRental]);
 
   useEffect(() => {
-    if (!detailsOpen && !activityOpen) return;
+    if (!detailsOpen && !activityOpen && !serviceModalOpen && !offerModalOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setDetailsOpen(false);
         setActivityOpen(false);
+        setServiceModalOpen(false);
+        setOfferModalOpen(false);
       }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [activityOpen, detailsOpen]);
+  }, [activityOpen, detailsOpen, offerModalOpen, serviceModalOpen]);
 
   useEffect(() => {
     if (isRental) return;
@@ -349,6 +352,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     if (!country) return;
     setService(item);
     setServiceModalOpen(false);
+    setOfferModalOpen(true);
     setSelected(null);
     setPurchaseAttempt(null);
     setLoading(true);
@@ -505,7 +509,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
           <div className="country-grid country-list-scroll">{filteredCountries.slice(0, 60).map((item) => <button type="button" key={item.id} onClick={() => chooseCountry(item)} className={country?.id === item.id ? "is-selected" : ""}>
             <span className="country-flag">{countryCode(item) === "US" ? <Image src="/flags/us.svg" width={40} height={30} alt="United States flag" /> : countryCode(item) ? <Image src={`https://flagcdn.com/w40/${countryCode(item)?.toLowerCase()}.png`} width={40} height={30} alt={`${item.name} flag`} unoptimized /> : <Globe2 size={19} aria-label="Country flag unavailable" />}</span><div><b>{countryCode(item) === "US" ? "United States" : item.name}</b><small>{countryCode(item) ? `ISO ${countryCode(item)}` : item.region}</small></div>{country?.id === item.id && <Check size={14} />}
           </button>)}</div>
-          {service && <><div className="workspace-divider" /><div className="workspace-card-title"><span>03</span><div><h2>Availability and price</h2><p>Select a live inventory pool.</p></div></div>{loading ? <div className="service-skeleton-grid"><div /><div /></div> : offers.length ? <div className="sms-service-grid">{offers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelected(offer); setPurchaseAttempt(null); }} className={selected?.id === offer.id ? "is-selected" : ""}><span><Globe2 size={18} /></span><div><b>{offer.poolName}</b><small>{money(offer.retailPriceMinor)} · {offer.stock > 0 ? `${offer.stock} available` : "Live stock"}</small></div>{selected?.id === offer.id && <Check size={14} />}</button>)}</div> : <EmptyState icon={Globe2} title="No live stock" copy="Try a different service or country." />}</>}
+
         </>}
       </section>
       <aside className="space-y-5">
@@ -521,6 +525,13 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
       <section className="modal-card sms-service-modal">
         <div className="sms-service-modal-head"><div><p className="ui-eyebrow">Step 02 · {country?.name || "Country"}</p><h2 id="bloom-service-modal-title">Select a service</h2><p>Choose a permitted service from the live catalogue.</p></div><button type="button" onClick={() => setServiceModalOpen(false)} className="table-filter" aria-label="Close service selection"><X size={16} /></button></div>
         {loading ? <div className="sms-service-modal-loading"><LoaderCircle className="animate-spin" size={24} /><b>Loading available services…</b><span>Checking live provider availability.</span></div> : filteredServices.length ? <><label className="country-search sms-service-modal-search"><Search size={15} /><input value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} placeholder="Search services" /></label><div className="sms-service-modal-grid">{filteredServices.slice(0, 60).map((item) => <button type="button" key={item.id} onClick={() => void chooseService(item)} className={service?.id === item.id ? "is-selected" : ""}><span><MessageSquareText size={18} /></span><div><b>{item.name}</b><small>Verification service</small></div>{service?.id === item.id && <Check size={14} />}</button>)}</div></> : <EmptyState icon={MessageSquareText} title="No services available" copy="No supported services are available for this country right now. Try another country." />}
+      </section>
+    </div>}
+    {offerModalOpen && !isRental && <div className="modal-layer sms-service-modal-layer" role="dialog" aria-modal="true" aria-labelledby="bloom-offer-modal-title">
+      <button type="button" className="modal-backdrop" onClick={() => setOfferModalOpen(false)} aria-label="Close availability and price selection" />
+      <section className="modal-card sms-service-modal sms-offer-modal">
+        <div className="sms-service-modal-head"><div><p className="ui-eyebrow">Step 03 · {service?.name || "Service"}</p><h2 id="bloom-offer-modal-title">Availability and price</h2><p>Select a live inventory pool.</p></div><button type="button" onClick={() => setOfferModalOpen(false)} className="table-filter" aria-label="Close availability and price selection"><X size={16} /></button></div>
+        {loading ? <div className="sms-service-modal-loading"><LoaderCircle className="animate-spin" size={24} /><b>Loading live availability…</b><span>Checking provider stock and pricing.</span></div> : offers.length ? <div className="sms-service-modal-grid">{offers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelected(offer); setPurchaseAttempt(null); setOfferModalOpen(false); }} className={selected?.id === offer.id ? "is-selected" : ""}><span><Globe2 size={18} /></span><div><b>{offer.poolName}</b><small>{money(offer.retailPriceMinor)} · {offer.stock > 0 ? `${offer.stock} available` : "Live stock"}</small></div>{selected?.id === offer.id && <Check size={14} />}</button>)}</div> : <EmptyState icon={Globe2} title="No live stock" copy="Try a different service or country." />}
       </section>
     </div>}
     {activityOpen && <div className="modal-layer" role="dialog" aria-modal="true" aria-labelledby="number-activity-title">
