@@ -329,6 +329,12 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [isRental]);
+  useEffect(() => {
+    if (!serviceModalOpen && !offerModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [offerModalOpen, serviceModalOpen]);
 
   async function chooseCountry(item: SmsPoolCountry) {
     setCountry(item);
