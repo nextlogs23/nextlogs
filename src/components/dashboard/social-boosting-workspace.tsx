@@ -1,0 +1,74 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { ArrowRight, Check, Clock3, ExternalLink, Filter, History, Link2, LoaderCircle, RefreshCcw, ShieldCheck, ThumbsUp, X } from "lucide-react";
+import { toast } from "sonner";
+import { api } from "@/lib/api-client";
+
+type SocialService = { id: string; name: string; type: string; category: string; rateUsdPerThousand: number; min: number; max: number; refill: boolean; cancel: boolean; dripfeed: boolean; priceMinor?: number };
+type SocialOrder = { reference: string; serviceName: string; category: string; link: string; quantity: number; remains?: number | null; status: string; retailPriceMinor: number; providerReference?: string | null; createdAt?: string | null };
+const money = (minor = 0) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(minor / 100);
+const statusLabel = (value: string) => value.replaceAll("_", " ");
+
+function OrderStatus({ value }: { value: string }) {
+  const status = value.toLowerCase();
+  const good = ["successful", "completed"].includes(status);
+  const bad = ["failed", "refunded", "cancelled"].includes(status);
+  return <span className={`ui-badge ${good ? "ui-badge-success" : bad ? "ui-badge-danger" : "ui-badge-warning"}`}><Clock3 size={11} />{statusLabel(status)}</span>;
+}
+
+export function SocialBoostingWorkspace() {
+  const [services, setServices] = useState<SocialService[]>([]);
+  const [orders, setOrders] = useState<SocialOrder[]>([]);
+  const [category, setCategory] = useState("all");
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<SocialService | null>(null);
+  const [link, setLink] = useState("");
+  const [quantity, setQuantity] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [buying, setBuying] = useState(false);
+  const [purchasesEnabled, setPurchasesEnabled] = useState(false);
+  const [pricingConfigured, setPricingConfigured] = useState(false);
+  const [refreshing, setRefreshing] = useState<string | null>(null);
+
+  const load = () => Promise.all([
+    api<{ services: SocialService[]; purchasesEnabled: boolean; pricingConfigured: boolean }>("/api/social-boosting/catalog").then((data) => { setServices(data.services); setPurchasesEnabled(data.purchasesEnabled); setPricingConfigured(data.pricingConfigured); }),
+    api<{ orders: SocialOrder[] }>("/api/social-boosting/orders").then((data) => setOrders(data.orders)),
+  ]).catch((error) => toast.error(error instanceof Error ? error.message : "Unable to load Social Media Boosting")).finally(() => setLoading(false));
+  useEffect(() => { void load(); }, []);
+
+  const categories = useMemo(() => ["all", ...Array.from(new Set(services.map((service) => service.category))).sort()], [services]);
+  const filtered = services.filter((service) => category === "all" || service.category === category).filter((service) => `${service.name} ${service.category}`.toLowerCase().includes(query.toLowerCase()));
+  const selectedQuantity = Number(quantity);
+  const quantityValid = Boolean(selected && Number.isInteger(selectedQuantity) && selectedQuantity >= selected.min && selectedQuantity <= selected.max);
+  const estimatedMinor = selected && quantityValid && selected.priceMinor ? Math.ceil(selected.priceMinor * selectedQuantity / selected.min) : 0;
+
+  function choose(service: SocialService) { setSelected(service); setQuantity(String(service.min)); }
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!selected || !quantityValid) return toast.error("Choose a service and enter a valid quantity.");
+    if (!/^https:\/\/[^\s]+$/i.test(link)) return toast.error("Enter a valid HTTPS public social-media link.");
+    setBuying(true);
+    try {
+      const result = await api<{ reference: string; status: string }>("/api/social-boosting/orders", { method: "POST", body: JSON.stringify({ serviceId: selected.id, link, quantity: selectedQuantity, idempotencyKey: crypto.randomUUID() }) });
+      toast.success(`Order ${result.status}. Reference: ${result.reference}`); setLink(""); await load();
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to create Social Media Boosting order"); }
+    finally { setBuying(false); }
+  }
+  async function refreshOrder(order: SocialOrder) {
+    setRefreshing(order.reference);
+    try { const result = await api<{ status: string; remains?: number }>(`/api/social-boosting/orders/${order.reference}`); setOrders((current) => current.map((item) => item.reference === order.reference ? { ...item, status: result.status, remains: result.remains } : item)); toast.success("Order status refreshed."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Unable to refresh order status"); }
+    finally { setRefreshing(null); }
+  }
+
+  return <>
+    <header className="workspace-heading"><div><p className="ui-eyebrow">Growth services</p><h1>Social Media Boosting</h1><p>Choose a supported promotion service, provide a public link, and track delivery securely.</p></div><Link href="/dashboard/transactions" className="ui-button-secondary"><History size={15} /> Transaction history</Link></header>
+    <section className="social-boosting-hero"><div><p className="ui-eyebrow text-[#9edcff]">OrcaSMM marketplace</p><h2>Grow public content without sharing a password.</h2><p>Only public links are accepted. Never enter a social-media password, cookie, token, or private account credential.</p></div><div className="social-boosting-hero-badge"><ThumbsUp size={22} /><b>{services.length.toLocaleString()}</b><small>live services</small></div></section>
+    {!pricingConfigured && <div className="compliance-note mt-5"><ShieldCheck size={18} /><div><b>Catalogue available for review</b><p>Prices are waiting for the USD-to-NGN conversion setting. Purchases remain disabled until pricing is configured.</p></div></div>}
+    <div className="social-boosting-layout mt-5"><section className="ui-card p-5 sm:p-6"><div className="table-toolbar social-boosting-toolbar"><div><p className="ui-eyebrow">Live catalogue</p><h2>Choose a service</h2></div><label className="table-search"><Filter size={14} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search services" /></label></div><div className="social-category-row">{categories.map((item) => <button type="button" key={item} onClick={() => setCategory(item)} className={category === item ? "is-selected" : ""}>{item === "all" ? "All platforms" : item}</button>)}</div>{loading ? <div className="service-skeleton-grid">{[1, 2, 3, 4].map((item) => <div key={item} />)}</div> : filtered.length ? <div className="social-service-grid">{filtered.map((service) => <button type="button" key={service.id} onClick={() => choose(service)} className={`social-service-card ${selected?.id === service.id ? "is-selected" : ""}`}><span><Link2 size={17} /></span><div><small>{service.category} · {service.type}</small><b>{service.name}</b><p>From {service.priceMinor ? money(service.priceMinor) : "provider price"} · min {service.min.toLocaleString()}</p></div>{selected?.id === service.id && <Check size={15} />}</button>)}</div> : <div className="ui-empty"><b>No matching services</b><p>Try another platform or search term.</p></div>}</section>
+      <form onSubmit={submit} className="ui-card p-5 sm:p-6"><div className="workspace-card-title"><span>02</span><div><h2>Order details</h2><p>Review the selected service before wallet payment.</p></div></div>{selected ? <><div className="social-selected-service"><div><small>Selected service</small><b>{selected.name}</b><span>{selected.category} · {selected.refill ? "refill eligible" : "standard delivery"}</span></div><button type="button" onClick={() => setSelected(null)} aria-label="Clear selected service"><X size={15} /></button></div><label className="ui-label mt-5">Public post or profile link<input required className="ui-input" type="url" value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://…" /></label><label className="ui-label mt-4">Quantity<input required className="ui-input" type="number" min={selected.min} max={selected.max} value={quantity} onChange={(event) => setQuantity(event.target.value)} /><small className="field-hint">Allowed range: {selected.min.toLocaleString()}–{selected.max.toLocaleString()}</small></label><div className="purchase-summary-lines mt-5"><p><span>Platform</span><b>{selected.category}</b></p><p><span>Estimated total</span><b>{estimatedMinor ? money(estimatedMinor) : "—"}</b></p></div><button disabled={!purchasesEnabled || buying || !quantityValid} className="ui-button-primary mt-6 w-full disabled:cursor-not-allowed disabled:opacity-45">{buying ? <LoaderCircle className="animate-spin" size={16} /> : <ArrowRight size={16} />}{purchasesEnabled ? "Review secure purchase" : "Purchases temporarily disabled"}</button></> : <div className="social-order-empty"><Link2 size={24} /><h3>Select a service</h3><p>Choose a live service from the catalogue to enter your public link and quantity.</p></div>}<div className="purchase-safety mt-5"><ShieldCheck size={16} /><p>Wallet funds are reserved atomically. Confirmed failed orders are refunded; provider status is rechecked before settlement.</p></div></form></div>
+    <section className="ui-card mt-5 overflow-hidden"><div className="table-toolbar"><div><p className="ui-eyebrow">Your activity</p><h2>Social Media Boosting orders</h2></div><button type="button" onClick={() => { setLoading(true); void load(); }} className="table-filter" aria-label="Refresh orders"><RefreshCcw size={15} /></button></div>{orders.length ? <div className="overflow-x-auto"><table className="premium-table"><thead><tr><th>Reference</th><th>Service</th><th>Quantity</th><th>Status</th><th>Amount</th><th>Action</th></tr></thead><tbody>{orders.map((order) => <tr key={order.reference}><td className="font-mono text-[10px]">{order.reference}</td><td><b>{order.serviceName}</b><small className="block text-[10px] text-[var(--muted)]">{order.category}</small></td><td>{order.quantity.toLocaleString()}{order.remains !== null && order.remains !== undefined ? <small className="block text-[10px] text-[var(--muted)]">{order.remains.toLocaleString()} remaining</small> : null}</td><td><OrderStatus value={order.status} /></td><td>{money(order.retailPriceMinor)}</td><td><button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh</button></td></tr>)}</tbody></table></div> : <div className="p-6"><div className="ui-empty"><ExternalLink size={21} /><h3 className="mt-3 text-sm font-black">No boosting orders yet</h3><p className="mt-2 text-xs text-[var(--muted)]">Your provider-backed orders will appear here after checkout is enabled.</p></div></div>}</section>
+  </>;
+}

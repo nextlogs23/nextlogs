@@ -49,6 +49,8 @@ service cloud.firestore {
     match /vtuIdempotency/{id} { allow read, write: if false; }
     match /vtuMeterVerifications/{id} { allow read, write: if false; }
     match /vtuCableVerifications/{id} { allow read, write: if false; }
+    match /orcaSmmIdempotency/{id} { allow read, write: if false; }
+    match /orcaSmmOrders/{id} { allow read, write: if false; }
     match /servicePricing/{id} { allow read, write: if false; }
     match /providerConfigurations/{id} { allow read, write: if false; }
     match /platformSettings/{id} { allow read, write: if false; }
