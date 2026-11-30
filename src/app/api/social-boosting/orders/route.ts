@@ -31,8 +31,9 @@ function validPublicLink(value: string) {
 export async function GET(req: NextRequest) {
   try {
     const user = await requireUser(req);
-    const snapshot = await adminDb().collection("orcaSmmOrders").where("userId", "==", user.uid).orderBy("createdAt", "desc").limit(50).get();
-    return Response.json({ orders: snapshot.docs.map((doc) => { const data = doc.data(); return { id: doc.id, reference: data.reference, serviceName: data.serviceName, category: data.category, link: data.link, quantity: data.quantity, remains: data.remains ?? null, status: data.status, retailPriceMinor: data.retailPriceMinor, providerReference: data.providerReference || null, createdAt: data.createdAt?.toDate?.()?.toISOString?.() || null }; }) });
+    const snapshot = await adminDb().collection("orcaSmmOrders").where("userId", "==", user.uid).limit(50).get();
+    const orders = snapshot.docs.map((doc) => { const data = doc.data(); return { id: doc.id, reference: data.reference, serviceName: data.serviceName, category: data.category, link: data.link, quantity: data.quantity, remains: data.remains ?? null, status: data.status, retailPriceMinor: data.retailPriceMinor, providerReference: data.providerReference || null, createdAt: data.createdAt?.toDate?.()?.toISOString?.() || null, _createdAtMs: data.createdAt?.toMillis?.() || 0 }; }).sort((a, b) => b._createdAtMs - a._createdAtMs).map((order) => Object.fromEntries(Object.entries(order).filter(([key]) => key !== "_createdAtMs")));
+    return Response.json({ orders });
   } catch (error) { return routeError(error); }
 }
 

@@ -45,6 +45,7 @@ test("OrcaSMM orders reserve wallet funds and refund confirmed failures", async 
   const status = await read("src/app/api/social-boosting/orders/[reference]/route.ts");
   assert.match(source, /reservePurchase/);
   assert.match(source, /finalizePurchaseRefund/);
+  assert.doesNotMatch(source, /orcaSmmOrders\"\)\.where\([^\n]+orderBy/);
   assert.match(status, /getOrcaOrderStatus/);
   assert.match(status, /finalizePurchaseRefund/);
   assert.match(status, /applyWalletEntry/);
