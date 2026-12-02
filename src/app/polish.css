@@ -330,7 +330,8 @@ html.dark .mobile-menu-panel{border-color:var(--line);background:linear-gradient
   input,select,textarea{font-size:16px!important;line-height:1.25}
   input[type="number"],input[type="tel"],input[type="email"],input[type="password"],input[type="search"]{font-variant-numeric:tabular-nums}
   .portal-shell,.portal-main,.portal-content,main,form,.ui-card{min-width:0;max-width:100%}
-  .portal-shell,.portal-main{width:100%;overflow-x:clip}
+  .portal-shell{width:100%;overflow-x:hidden}
+  .portal-main{width:100%;overflow:visible}
   .ui-input,.form-input{width:100%;max-width:100%}
   .modal-layer{padding-left:12px;padding-right:12px}
   .modal-card,.marketplace-preview-modal,.marketplace-checkout{width:100%;max-width:500px}
@@ -1015,3 +1016,9 @@ html.dark .admin-user-detail-head{background:linear-gradient(135deg,#0a2236,#0b1
 .social-service-logo img{display:block;width:23px;height:23px;object-fit:contain}
 .social-service-logo.is-fallback{background:color-mix(in srgb,var(--brand) 12%,var(--surface-soft));font-size:9px;font-weight:900;letter-spacing:.04em}
 html.dark .social-service-card>span.social-service-logo{background:#f8fbff}
+@media(max-width:600px){
+  .social-boosting-layout{display:block}
+  .social-boosting-layout>section{min-width:0}
+  .social-service-grid{display:flex;min-width:0;flex-direction:column;gap:9px}
+  .social-service-card{min-height:72px;transform:none!important;will-change:auto}
+}
