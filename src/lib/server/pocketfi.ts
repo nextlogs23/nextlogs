@@ -110,13 +110,36 @@ export async function confirmPocketFiPayment(paymentId: string) {
 }
 
 function virtualAccountFrom(response: PocketFiPayment) {
-  const data = response.data && typeof response.data === "object" ? response.data as Record<string, unknown> : {};
-  const banks = Array.isArray(response.banks) ? response.banks : Array.isArray(data.banks) ? data.banks : [];
-  const account = banks.find((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")) || response;
-  const bankName = String(account.bankName || account.bank_name || account.bank || "").trim();
-  const accountName = String(account.accountName || account.account_name || "").trim();
-  const accountNumber = String(account.accountNumber || account.account_number || "").replace(/\D/g, "");
+  const candidates: Record<string, unknown>[] = [];
+  const visit = (value: unknown, depth = 0) => {
+    if (depth > 4 || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => visit(item, depth + 1));
+      return;
+    }
+    const record = value as Record<string, unknown>;
+    candidates.push(record);
+    Object.values(record).forEach((child) => visit(child, depth + 1));
+  };
+  visit(response);
+
+  const account = candidates.find((candidate) => Boolean(
+    candidate.accountNumber || candidate.account_number || candidate.accountNo || candidate.account_no,
+  )) || response;
+  const bankValue = account.bankName || account.bank_name || account.bank;
+  const bankObject = bankValue && typeof bankValue === "object" ? bankValue as Record<string, unknown> : {};
+  const bankName = String(bankObject.name || bankValue || "").trim();
+  const accountName = String(
+    account.accountName || account.account_name || account.accountHolderName || account.account_holder_name || "",
+  ).trim();
+  const accountNumber = String(
+    account.accountNumber || account.account_number || account.accountNo || account.account_no || "",
+  ).replace(/\D/g, "");
   if (!bankName || !accountName || !/^\d{8,14}$/.test(accountNumber)) {
+    console.error("PocketFi virtual-account response missing account fields", {
+      topLevelKeys: Object.keys(response),
+      candidateKeys: candidates.map((candidate) => Object.keys(candidate)),
+    });
     throw new PocketFiError("PocketFi returned incomplete virtual-account details", 502);
   }
   return { bankName, accountName, accountNumber } satisfies PocketFiVirtualAccount;
