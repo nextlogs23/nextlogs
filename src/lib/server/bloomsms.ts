@@ -96,9 +96,9 @@ function price(providerPriceUsd: number) {
   const markup = Number(process.env.BLOOMSMS_MARKUP_PERCENT ?? 20);
   const fixedMarkupRaw = process.env.BLOOMSMS_FIXED_MARKUP_NGN?.trim();
   const fixedMarkupNgn = fixedMarkupRaw ? Number(fixedMarkupRaw) : null;
-  if (!Number.isFinite(rate) || rate <= 0) throw new BloomSmsError("BLOOMSMS_USD_NGN_RATE is not configured correctly", 503);
-  if (!Number.isFinite(markup) || markup < 0 || markup > 500) throw new BloomSmsError("BLOOMSMS_MARKUP_PERCENT is invalid", 503);
-  if (fixedMarkupNgn !== null && (!Number.isFinite(fixedMarkupNgn) || fixedMarkupNgn < 0 || fixedMarkupNgn > 1_000_000)) throw new BloomSmsError("BLOOMSMS_FIXED_MARKUP_NGN is invalid", 503);
+  if (!Number.isFinite(rate) || rate <= 0) throw new BloomSmsError("Number pricing is not configured correctly", 503);
+  if (!Number.isFinite(markup) || markup < 0 || markup > 500) throw new BloomSmsError("Number pricing settings are invalid", 503);
+  if (fixedMarkupNgn !== null && (!Number.isFinite(fixedMarkupNgn) || fixedMarkupNgn < 0 || fixedMarkupNgn > 1_000_000)) throw new BloomSmsError("Number pricing settings are invalid", 503);
   const providerCostMinor = Math.round(providerPriceUsd * rate * 100);
   const retailPriceMinor = fixedMarkupNgn !== null
     ? providerCostMinor + Math.round(fixedMarkupNgn * 100)
