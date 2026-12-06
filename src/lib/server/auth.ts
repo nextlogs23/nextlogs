@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { adminAuth, adminDb } from "./firebase-admin";
 
 export type FirebasePrincipal = { uid: string; email: string; displayName: string };
-export type Principal = FirebasePrincipal & { role: "customer" | "admin" };
+export type Principal = FirebasePrincipal & { role: "customer" | "admin"; phone: string };
 
 function normalizedRole(value: unknown) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
@@ -65,7 +65,11 @@ export async function requireUser(req: NextRequest): Promise<Principal> {
   const identity = await requireFirebaseUser(req);
   const profile = await ensureCustomerAccount(identity);
   if (profile?.status === "suspended") throw Object.assign(new Error("Account suspended"), { status: 403 });
-  return { ...identity, role: normalizedRole(profile?.role) === "admin" ? "admin" : "customer" };
+  return {
+    ...identity,
+    role: normalizedRole(profile?.role) === "admin" ? "admin" : "customer",
+    phone: typeof profile?.phone === "string" ? profile.phone.trim() : "",
+  };
 }
 
 export async function requireAdmin(req: NextRequest) {
