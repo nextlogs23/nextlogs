@@ -5,9 +5,9 @@ import { requireUser, routeError } from "@/lib/server/auth";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { reference } from "@/lib/server/references";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { createSquadPayment, SquadError, squadMode } from "@/lib/server/squadco";
+import { createPocketFiPayment, PocketFiError, pocketFiMode } from "@/lib/server/pocketfi";
 
-const schema = z.object({ amountMinor: z.number().int().min(10_000).max(100_000_000) });
+const schema = z.object({ amountMinor: z.number().int().min(10_000).max(100_000_000), phone: z.string().trim().min(10).max(24) });
 const CANONICAL_APP_ORIGIN = "https://www.nextlogs.online";
 
 function checkoutReturnUrl(request: NextRequest) {
@@ -19,7 +19,9 @@ function checkoutReturnUrl(request: NextRequest) {
     const protocol = forwardedProtocol === "https" ? "https" : "http";
     return `${protocol}://${requestHost}/dashboard/wallet`;
   }
-  if (hostname === "nextlogs.online" || hostname === "www.nextlogs.online") return `https://${requestHost}/dashboard/wallet`;
+  if (hostname === "nextlogs.online" || hostname === "www.nextlogs.online") {
+    return `https://${requestHost}/dashboard/wallet`;
+  }
   return `${CANONICAL_APP_ORIGIN}/dashboard/wallet`;
 }
 
@@ -28,38 +30,41 @@ export async function POST(request: NextRequest) {
   try {
     const user = await requireUser(request);
     await enforceRateLimit(`fund_${user.uid}`, 8, 60 * 60 * 1000);
-    const { amountMinor } = schema.parse(await request.json());
+    const { amountMinor, phone: submittedPhone } = schema.parse(await request.json());
+    const phone = submittedPhone.replace(/[\s()-]/g, "");
+    if (!/^\+?[0-9]{10,15}$/.test(phone)) throw Object.assign(new Error("Enter a valid phone number for PocketFi checkout."), { status: 400 });
     const fundingReference = reference("NXL-FUND");
     intentRef = adminDb().collection("walletFundingIntents").doc(fundingReference);
     await intentRef.create({
       reference: fundingReference,
       userId: user.uid,
       email: user.email,
-      customerName: user.displayName || user.email.split("@")[0] || "Nextlogs customer",
       amountMinor,
-      provider: "squadco",
-      mode: squadMode(),
+      provider: "pocketfi",
+      mode: pocketFiMode(),
       status: "initializing",
       createdAt: FieldValue.serverTimestamp(),
     });
-    const payment = await createSquadPayment({
+
+    const payment = await createPocketFiPayment({
       amountMinor,
       customerName: user.displayName || user.email.split("@")[0] || "Nextlogs customer",
       customerEmail: user.email,
-      reference: fundingReference,
+      customerPhone: phone.replace(/[\s()-]/g, ""),
       redirectUrl: checkoutReturnUrl(request),
     });
-    if (!payment.transactionReference || !payment.checkoutUrl) throw Object.assign(new Error("Squadco returned an incomplete checkout"), { status: 502 });
+    if (!payment.payment_id || !payment.payment_link) throw Object.assign(new Error("PocketFi returned an incomplete checkout"), { status: 502 });
+
     await intentRef.set({
-      providerReference: payment.transactionReference,
-      providerStatus: "pending",
+      providerReference: payment.payment_id,
+      providerStatus: payment.status || "pending",
       status: "pending",
       checkoutCreatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    return Response.json({ reference: fundingReference, authorizationUrl: payment.checkoutUrl });
+    return Response.json({ reference: fundingReference, authorizationUrl: payment.payment_link });
   } catch (error) {
     if (intentRef) {
-      const providerError = error as SquadError;
+      const providerError = error as PocketFiError;
       await intentRef.set({
         status: providerError.outcomeKnown ? "failed" : "initialization_unknown",
         lastError: providerError.message || "Payment initialization failed",
