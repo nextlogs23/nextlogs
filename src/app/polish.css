@@ -1022,3 +1022,15 @@ html.dark .social-service-card>span.social-service-logo{background:#f8fbff}
   .social-service-grid{display:flex;min-width:0;flex-direction:column;gap:9px}
   .social-service-card{min-height:72px;transform:none!important;will-change:auto}
 }
+
+/* SMS order summary: keep the full card available on desktop and make it an on-demand mobile sheet. */
+.sms-summary-launcher,.sms-summary-backdrop,.sms-summary-close{display:none}
+.sms-summary-actions{display:flex;align-items:center;gap:10px}
+@media(max-width:760px){
+  .sms-summary-launcher{display:flex;align-items:center;justify-content:center;gap:8px;grid-column:1;width:100%;border:1px solid color-mix(in srgb,var(--brand) 24%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--brand) 6%,var(--surface));padding:13px 15px;color:var(--brand);font-size:11px;font-weight:850}
+  .sms-summary-backdrop{display:block;position:fixed;inset:0;z-index:89;border:0;background:rgba(3,15,29,.58)}
+  .sms-order-summary{display:none}
+  .sms-order-summary.is-open{display:block;position:fixed;inset:12px 12px auto;z-index:90;max-height:calc(100dvh - 24px);overflow-y:auto;border-radius:20px;padding-bottom:2px}
+  .sms-order-summary.is-open .verification-summary{border-radius:20px;box-shadow:0 24px 70px rgba(2,18,36,.3)}
+  .sms-summary-close{display:grid;width:30px;height:30px;place-items:center;border:1px solid rgba(255,255,255,.22);border-radius:9px;background:rgba(255,255,255,.08);color:#fff}
+}

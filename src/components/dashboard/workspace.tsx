@@ -11,6 +11,7 @@ import {
   Building2,
   Check,
   ChevronRight,
+  ClipboardList,
   CircleAlert,
   Clock3,
   Copy,
@@ -296,6 +297,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
   const [serviceQuery, setServiceQuery] = useState("");
   const [serviceModalOpen, setServiceModalOpen] = useState(false);
   const [offerModalOpen, setOfferModalOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   useEffect(() => {
     const historyRequest = isRental
@@ -312,18 +314,19 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
   }, [isRental]);
 
   useEffect(() => {
-    if (!detailsOpen && !activityOpen && !serviceModalOpen && !offerModalOpen) return;
+    if (!detailsOpen && !activityOpen && !serviceModalOpen && !offerModalOpen && !summaryOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setDetailsOpen(false);
         setActivityOpen(false);
         setServiceModalOpen(false);
         setOfferModalOpen(false);
+        setSummaryOpen(false);
       }
     };
     window.addEventListener("keydown", closeOnEscape);
     return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [activityOpen, detailsOpen, offerModalOpen, serviceModalOpen]);
+  }, [activityOpen, detailsOpen, offerModalOpen, serviceModalOpen, summaryOpen]);
 
   useEffect(() => {
     if (isRental) return;
@@ -331,11 +334,11 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     return () => window.clearInterval(timer);
   }, [isRental]);
   useEffect(() => {
-    if (!serviceModalOpen && !offerModalOpen) return;
+    if (!serviceModalOpen && !offerModalOpen && !summaryOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previousOverflow; };
-  }, [offerModalOpen, serviceModalOpen]);
+  }, [offerModalOpen, serviceModalOpen, summaryOpen]);
 
   async function chooseCountry(item: SmsPoolCountry) {
     setCountry(item);
@@ -343,6 +346,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     setOffers([]);
     setSelected(null);
     setPurchaseAttempt(null);
+    setSummaryOpen(false);
     setServiceModalOpen(true);
     setLoading(true);
     try {
@@ -360,6 +364,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     setService(item);
     setServiceModalOpen(false);
     setOfferModalOpen(true);
+    setSummaryOpen(false);
     setSelected(null);
     setPurchaseAttempt(null);
     setLoading(true);
@@ -379,6 +384,21 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     if (!offerId) return;
     setPurchaseAttempt((current) => current?.offerId === offerId ? current : { offerId, idempotencyKey: crypto.randomUUID() });
     setConfirming(true);
+  }
+
+  function buyAnotherNumber() {
+    setActive(null);
+    setMessages([]);
+    setPurchaseAttempt(null);
+    setConfirming(false);
+    setSummaryOpen(false);
+    if (isRental) {
+      setSelectedRental(null);
+    } else {
+      setSelected(null);
+      if (country && service) setOfferModalOpen(true);
+      else if (country) setServiceModalOpen(true);
+    }
   }
 
   async function purchase() {
@@ -506,7 +526,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
         {isRental ? <>
           <div className="workspace-card-title"><span>01</span><div><h2>Choose rental duration</h2><p>Live rental products, terms, and refund eligibility.</p></div></div>
           {loading ? <div className="service-skeleton-grid"><div /><div /><div /></div> : rentalOffers.length ? <div className="sms-service-grid">
-            {rentalOffers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelectedRental(offer); setPurchaseAttempt(null); }} className={selectedRental?.id === offer.id ? "is-selected" : ""}>
+            {rentalOffers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelectedRental(offer); setPurchaseAttempt(null); setSummaryOpen(true); }} className={selectedRental?.id === offer.id ? "is-selected" : ""}>
               <RentalBrandLogo serviceName={offer.name} /><div><b>{offer.name} · {offer.days} days</b><small>{money(offer.retailPriceMinor)} · {offer.refundable ? `Refundable within ${offer.refundWithinHours}h under provider rules` : "Non-refundable"}</small></div>{selectedRental?.id === offer.id && <Check size={14} />}
             </button>)}
           </div> : <EmptyState icon={Clock3} title="No rentals available" copy="No live rental products are available right now. Please check again later." />}
@@ -519,10 +539,12 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
 
         </>}
       </section>
-      <aside className="space-y-5">
+      <button type="button" className="sms-summary-launcher" onClick={() => setSummaryOpen(true)}><ClipboardList size={16} /> View order summary <ArrowRight size={15} /></button>
+      {summaryOpen && <button type="button" className="sms-summary-backdrop" onClick={() => setSummaryOpen(false)} aria-label="Close order summary" />}
+      <aside className={`space-y-5 sms-order-summary${summaryOpen ? " is-open" : ""}`} role={summaryOpen ? "dialog" : undefined} aria-modal={summaryOpen ? "true" : undefined} aria-labelledby="sms-order-summary-title">
         <section className="verification-summary">
-          <div className="flex items-center justify-between"><p className="ui-eyebrow text-[#ffb6c8]">Order summary</p><Status value={active?.status || (currentOffer ? "ready" : "pending")} /></div>
-          {active ? <><div className="assigned-number"><small>{active.phoneNumber ? "Assigned number" : "Awaiting assignment"}</small><div><b>{active.phoneNumber || "Pending provider"}</b>{active.phoneNumber && <button onClick={() => navigator.clipboard.writeText(active.phoneNumber!)} aria-label="Copy assigned number"><Copy size={15} /></button>}</div><p>Reference: {active.reference}</p></div><button onClick={() => refresh(active, active.kind)} className="verification-refresh"><LoaderCircle size={15} /> Refresh status and inbox</button><div className="sms-inbox">{messages.length ? messages.map((message) => <div key={message.id || `${message.receivedAt}-${message.text}`}><span><Inbox size={15} /></span><div><b>{message.text}</b><small>{message.from || "Message provider"} · {message.receivedAt}</small></div></div>) : <EmptyState icon={Inbox} title="Waiting for SMS" copy="Only genuine messages returned by the number provider will appear here." />}</div></> : <><div className="summary-placeholder"><Smartphone size={26} /><h3>Number assigned after purchase</h3><p>Exact-number selection is unavailable for this service. Your number appears only after the provider accepts the order.</p></div><div className="summary-lines"><p><span>Product</span><b>{isRental ? selectedRental ? `${selectedRental.name} · ${selectedRental.days} days` : "—" : service?.name || "—"}</b></p><p><span>Availability</span><b>{isRental ? selectedRental ? "Live rental" : "—" : selected ? selected.stock > 0 ? `${selected.stock} in stock` : "Live" : "—"}</b></p><p><span>Total</span><b>{currentOffer ? money(currentOffer.retailPriceMinor) : "—"}</b></p></div><button disabled={!currentOffer || buying} onClick={reviewPurchase} className="ui-button-primary mt-5 w-full disabled:cursor-not-allowed disabled:opacity-45">{buying ? <LoaderCircle className="animate-spin" size={16} /> : <KeyRound size={16} />} {isRental ? "Review monthly rental" : "Review number purchase"}</button></>}
+          <div className="flex items-center justify-between"><p id="sms-order-summary-title" className="ui-eyebrow text-[#ffb6c8]">Order summary</p><span className="sms-summary-actions"><Status value={active?.status || (currentOffer ? "ready" : "pending")} /><button type="button" onClick={() => setSummaryOpen(false)} className="sms-summary-close" aria-label="Close order summary"><X size={16} /></button></span></div>
+          {active ? <><div className="assigned-number"><small>{active.phoneNumber ? "Assigned number" : "Awaiting assignment"}</small><div><b>{active.phoneNumber || "Pending provider"}</b>{active.phoneNumber && <button onClick={() => navigator.clipboard.writeText(active.phoneNumber!)} aria-label="Copy assigned number"><Copy size={15} /></button>}</div><p>Reference: {active.reference}</p></div><button onClick={() => refresh(active, active.kind)} className="verification-refresh"><LoaderCircle size={15} /> Refresh status and inbox</button><div className="sms-inbox">{messages.length ? messages.map((message) => <div key={message.id || `${message.receivedAt}-${message.text}`}><span><Inbox size={15} /></span><div><b>{message.text}</b><small>{message.from || "Message provider"} · {message.receivedAt}</small></div></div>) : <EmptyState icon={Inbox} title="Waiting for SMS" copy="Only genuine messages returned by the number provider will appear here." />}</div><button type="button" onClick={buyAnotherNumber} className="ui-button-primary mt-5 w-full"><Plus size={16} /> Buy another number</button></> : <><div className="summary-placeholder"><Smartphone size={26} /><h3>Number assigned after purchase</h3><p>Exact-number selection is unavailable for this service. Your number appears only after the provider accepts the order.</p></div><div className="summary-lines"><p><span>Product</span><b>{isRental ? selectedRental ? `${selectedRental.name} · ${selectedRental.days} days` : "—" : service?.name || "—"}</b></p><p><span>Availability</span><b>{isRental ? selectedRental ? "Live rental" : "—" : selected ? selected.stock > 0 ? `${selected.stock} in stock` : "Live" : "—"}</b></p><p><span>Total</span><b>{currentOffer ? money(currentOffer.retailPriceMinor) : "—"}</b></p></div><button disabled={!currentOffer || buying} onClick={reviewPurchase} className="ui-button-primary mt-5 w-full disabled:cursor-not-allowed disabled:opacity-45">{buying ? <LoaderCircle className="animate-spin" size={16} /> : <KeyRound size={16} />} {isRental ? "Review monthly rental" : "Review number purchase"}</button></>}
         </section>
         <div className="compliance-note"><ShieldCheck size={18} /><div><b>Provider restrictions apply</b><p>Use only for lawful, provider-permitted messaging. Automated account creation and verification bypass are prohibited.</p></div></div>
       </aside>
@@ -538,7 +560,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
       <button type="button" className="modal-backdrop" onClick={() => setOfferModalOpen(false)} aria-label="Close availability and price selection" />
       <section className="modal-card sms-service-modal sms-offer-modal">
         <div className="sms-service-modal-head"><div><p className="ui-eyebrow">Step 03 · {service?.name || "Service"}</p><h2 id="bloom-offer-modal-title">Availability and price</h2><p>Select a live inventory pool.</p></div><button type="button" onClick={() => setOfferModalOpen(false)} className="table-filter" aria-label="Close availability and price selection"><X size={16} /></button></div>
-        {loading ? <div className="sms-service-modal-loading"><LoaderCircle className="animate-spin" size={24} /><b>Loading live availability…</b><span>Checking provider stock and pricing.</span></div> : offers.length ? <div className="sms-service-modal-grid">{offers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelected(offer); setPurchaseAttempt(null); setOfferModalOpen(false); }} className={selected?.id === offer.id ? "is-selected" : ""}><span><Globe2 size={18} /></span><div><b>{offer.poolName}</b><small>{money(offer.retailPriceMinor)} · {offer.stock > 0 ? `${offer.stock} available` : "Live stock"}</small></div>{selected?.id === offer.id && <Check size={14} />}</button>)}</div> : <EmptyState icon={Globe2} title="No live stock" copy="Try a different service or country." />}
+        {loading ? <div className="sms-service-modal-loading"><LoaderCircle className="animate-spin" size={24} /><b>Loading live availability…</b><span>Checking provider stock and pricing.</span></div> : offers.length ? <div className="sms-service-modal-grid">{offers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelected(offer); setPurchaseAttempt(null); setOfferModalOpen(false); setSummaryOpen(true); }} className={selected?.id === offer.id ? "is-selected" : ""}><span><Globe2 size={18} /></span><div><b>{offer.poolName}</b><small>{money(offer.retailPriceMinor)} · {offer.stock > 0 ? `${offer.stock} available` : "Live stock"}</small></div>{selected?.id === offer.id && <Check size={14} />}</button>)}</div> : <EmptyState icon={Globe2} title="No live stock" copy="Try a different service or country." />}
       </section>
     </div>}
     {activityOpen && <div className="modal-layer" role="dialog" aria-modal="true" aria-labelledby="number-activity-title">
