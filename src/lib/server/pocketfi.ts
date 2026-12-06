@@ -109,7 +109,7 @@ export async function confirmPocketFiPayment(paymentId: string) {
   return request<PocketFiPayment>("/checkout/confirm", { payment_id: paymentId });
 }
 
-function virtualAccountFrom(response: PocketFiPayment) {
+function virtualAccountFrom(response: PocketFiPayment, fallback: { bankName: string; accountName: string }) {
   const candidates: Record<string, unknown>[] = [];
   const visit = (value: unknown, depth = 0) => {
     if (depth > 4 || value === null || typeof value !== "object") return;
@@ -124,16 +124,19 @@ function virtualAccountFrom(response: PocketFiPayment) {
   visit(response);
 
   const account = candidates.find((candidate) => Boolean(
-    candidate.accountNumber || candidate.account_number || candidate.accountNo || candidate.account_no,
+    candidate.accountNumber || candidate.account_number || candidate.accountNo || candidate.account_no
+      || candidate.virtualAccountNumber || candidate.virtual_account_number || candidate.number,
   )) || response;
-  const bankValue = account.bankName || account.bank_name || account.bank;
+  const bankValue = account.bankName || account.bank_name || account.bank || account.bankCode || account.bank_code;
   const bankObject = bankValue && typeof bankValue === "object" ? bankValue as Record<string, unknown> : {};
-  const bankName = String(bankObject.name || bankValue || "").trim();
+  const bankName = String(bankObject.name || bankValue || fallback.bankName).trim();
   const accountName = String(
-    account.accountName || account.account_name || account.accountHolderName || account.account_holder_name || "",
+    account.accountName || account.account_name || account.accountHolderName || account.account_holder_name
+      || account.accountHolder || account.account_holder || account.name || fallback.accountName,
   ).trim();
   const accountNumber = String(
-    account.accountNumber || account.account_number || account.accountNo || account.account_no || "",
+    account.accountNumber || account.account_number || account.accountNo || account.account_no
+      || account.virtualAccountNumber || account.virtual_account_number || account.number || "",
   ).replace(/\D/g, "");
   if (!bankName || !accountName || !/^\d{8,14}$/.test(accountNumber)) {
     console.error("PocketFi virtual-account response missing account fields", {
@@ -162,5 +165,11 @@ export async function createPocketFiDynamicAccount(input: {
     businessId: businessId(),
     bank: "kuda",
   });
-  return { ...response, account: virtualAccountFrom(response) };
+  return {
+    ...response,
+    account: virtualAccountFrom(response, {
+      bankName: "Kuda",
+      accountName: input.customerName.trim(),
+    }),
+  };
 }
