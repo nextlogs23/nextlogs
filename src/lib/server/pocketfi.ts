@@ -152,18 +152,18 @@ export async function createPocketFiDynamicAccount(input: {
   amountMinor: number;
   customerName: string;
   customerEmail: string;
-  customerPhone: string;
+  customerPhone?: string;
 }) {
   const [firstName, ...rest] = input.customerName.trim().split(/\s+/).filter(Boolean);
   const response = await request<PocketFiPayment>("/virtual-accounts/create", {
     first_name: firstName || "Nextlogs",
     last_name: rest.join(" ") || "Customer",
-    phone: input.customerPhone,
     email: input.customerEmail,
     amount: (input.amountMinor / 100).toFixed(2),
     type: "dynamic",
     businessId: businessId(),
     bank: "kuda",
+    ...(input.customerPhone?.trim() ? { phone: input.customerPhone.trim() } : {}),
   });
   return {
     ...response,

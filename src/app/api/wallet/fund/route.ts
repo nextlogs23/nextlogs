@@ -15,11 +15,6 @@ export async function POST(request: NextRequest) {
     const user = await requireUser(request);
     await enforceRateLimit(`fund_${user.uid}`, 8, 60 * 60 * 1000);
     const { amountMinor } = schema.parse(await request.json());
-    const phone = user.phone.replace(/[\s()-]/g, "");
-    if (!/^\+?[0-9]{10,15}$/.test(phone)) {
-      throw Object.assign(new Error("Add a valid phone number to your profile before funding your wallet."), { status: 400 });
-    }
-    if (!/^\+?[0-9]{10,15}$/.test(phone)) throw Object.assign(new Error("Enter a valid phone number for PocketFi checkout."), { status: 400 });
     const fundingReference = reference("NXL-FUND");
     intentRef = adminDb().collection("walletFundingIntents").doc(fundingReference);
     await intentRef.create({
@@ -37,7 +32,7 @@ export async function POST(request: NextRequest) {
       amountMinor,
       customerName: user.displayName || user.email.split("@")[0] || "Nextlogs customer",
       customerEmail: user.email,
-      customerPhone: phone.replace(/[\s()-]/g, ""),
+      customerPhone: user.phone,
     });
 
     await intentRef.set({
