@@ -10,14 +10,15 @@ import { api } from "@/lib/api-client";
 type SocialService = { id: string; name: string; type: string; category: string; rateUsdPerThousand: number; min: number; max: number; refill: boolean; cancel: boolean; dripfeed: boolean; priceMinor?: number };
 type SocialOrder = { reference: string; serviceName: string; category: string; link: string; quantity: number; remains?: number | null; status: string; retailPriceMinor: number; providerReference?: string | null; createdAt?: string | null };
 const socialLogoRules = [
-  { match: /instagram/i, src: "/logos/social/instagram.svg", label: "Instagram" },
-  { match: /tiktok/i, src: "/logos/social/tiktok.svg", label: "TikTok" },
+  { match: /(?:instagram|igtext|ig\s*text|\big\b)/i, src: "/logos/social/instagram.svg", label: "Instagram" },
+  { match: /(?:bluesky|blue\s*sky)/i, src: "/logos/social/bluesky.svg", label: "Bluesky" },
+  { match: /(?:tiktok|\btt\b)/i, src: "/logos/social/tiktok.svg", label: "TikTok" },
   { match: /telegram/i, src: "/logos/social/telegram.svg", label: "Telegram" },
   { match: /discord/i, src: "/logos/social/discord.png", label: "Discord" },
-  { match: /youtube/i, src: "/logos/social/youtube.svg", label: "YouTube" },
-  { match: /facebook/i, src: "/logos/social/facebook.svg", label: "Facebook" },
+  { match: /(?:youtube|\byt\b)/i, src: "/logos/social/youtube.svg", label: "YouTube" },
+  { match: /(?:facebook|\bfb\b)/i, src: "/logos/social/facebook.svg", label: "Facebook" },
   { match: /(?:twitter|\bx\b)/i, src: "/logos/social/x.svg", label: "X" },
-  { match: /whatsapp/i, src: "/logos/social/whatsapp.svg", label: "WhatsApp" },
+  { match: /(?:whatsapp|\bwa\b)/i, src: "/logos/social/whatsapp.svg", label: "WhatsApp" },
   { match: /spotify/i, src: "/logos/social/spotify.svg", label: "Spotify" },
   { match: /(?:linkedin|linked in)/i, src: "/logos/social/linkedin.svg", label: "LinkedIn" },
   { match: /pinterest/i, src: "/logos/social/pinterest.svg", label: "Pinterest" },
