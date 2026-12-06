@@ -42,7 +42,8 @@ function businessId() {
 function safeMessage(status: number, body: PocketFiPayment) {
   if (status === 401 || status === 403) return "The PocketFi credentials are invalid or not authorized.";
   if (status >= 400 && status < 500) return body.message || "PocketFi could not accept the payment request.";
-  return "PocketFi is temporarily unavailable.";
+  if (typeof body.message === "string" && body.message.trim()) return `PocketFi: ${body.message.trim()}`;
+  return "PocketFi is temporarily unavailable. Please try again shortly.";
 }
 
 async function request<T>(path: string, body: Record<string, unknown>) {
@@ -66,6 +67,7 @@ async function request<T>(path: string, body: Record<string, unknown>) {
 
   const payload = await response.json().catch(() => ({})) as T & PocketFiPayment;
   if (!response.ok) {
+    console.error("PocketFi checkout request failed", { status: response.status, providerMessage: typeof payload.message === "string" ? payload.message : undefined });
     const outcomeKnown = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429;
     throw new PocketFiError(safeMessage(response.status, payload), response.status === 401 || response.status === 403 ? 503 : outcomeKnown ? 409 : 502, response.status, outcomeKnown);
   }
