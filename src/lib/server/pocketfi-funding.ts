@@ -11,6 +11,7 @@ type FundingIntent = {
   amountMinor: number;
   provider?: string;
   providerReference?: string | null;
+  providerAccountNumber?: string | null;
   status?: string;
   createdAt?: { toMillis?: () => number } | null;
 };
@@ -82,6 +83,55 @@ export async function settlePocketFiFunding(input: { providerReference: string; 
   await intentRef.set({
     status: "successful",
     providerStatus,
+    providerAmountMinor: actualAmount,
+    providerCurrency: currency,
+    verificationFailure: FieldValue.delete(),
+    verifiedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  return { status: "successful" as const, reference: intent.reference, idempotent: result.idempotent };
+}
+
+export async function settlePocketFiDynamicFunding(input: { accountNumber: string; providerReference: string; event: Record<string, unknown> }) {
+  const match = await adminDb().collection("walletFundingIntents")
+    .where("providerAccountNumber", "==", input.accountNumber)
+    .limit(1)
+    .get();
+  if (match.empty) throw Object.assign(new Error("Unknown virtual account"), { status: 404 });
+
+  const intentRef = match.docs[0].ref;
+  const intent = match.docs[0].data() as FundingIntent;
+  if (intent.status === "successful") return { status: "successful" as const, reference: intent.reference, idempotent: true };
+  if (intent.status !== "pending") throw Object.assign(new Error("Virtual-account funding is not awaiting payment"), { status: 409 });
+  const payload = payloadOf(input.event);
+  const order = payload.order && typeof payload.order === "object" ? payload.order as Record<string, unknown> : {};
+  const actualAmount = nairaAsMinor(order.amount ?? payload.amount ?? payload.amount_paid ?? payload.paid_amount ?? payload.total);
+  const currency = String(order.currency || payload.currency || "NGN").toUpperCase();
+  const valid = actualAmount !== null && actualAmount === intent.amountMinor && currency === "NGN";
+
+  if (!valid) {
+    await intentRef.set({
+      status: "review_required",
+      verificationFailure: "Virtual-account payment amount or currency did not match the wallet funding intent",
+      providerStatus: "received",
+      providerAmountMinor: actualAmount,
+      providerCurrency: currency,
+      verifiedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    throw Object.assign(new Error("Payment requires manual review before wallet credit"), { status: 409 });
+  }
+
+  const result = await applyWalletEntry({
+    uid: intent.userId,
+    reference: `credit_${intent.reference}`,
+    amountMinor: intent.amountMinor,
+    kind: "deposit",
+    description: "PocketFi dynamic virtual-account funding",
+    providerReference: input.providerReference,
+  });
+  await intentRef.set({
+    status: "successful",
+    providerReference: input.providerReference,
+    providerStatus: "successful",
     providerAmountMinor: actualAmount,
     providerCurrency: currency,
     verificationFailure: FieldValue.delete(),

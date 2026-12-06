@@ -5,25 +5,9 @@ import { requireUser, routeError } from "@/lib/server/auth";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { reference } from "@/lib/server/references";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { createPocketFiPayment, PocketFiError, pocketFiMode } from "@/lib/server/pocketfi";
+import { createPocketFiDynamicAccount, PocketFiError, pocketFiMode } from "@/lib/server/pocketfi";
 
 const schema = z.object({ amountMinor: z.number().int().min(10_000).max(100_000_000), phone: z.string().trim().min(10).max(24) });
-const CANONICAL_APP_ORIGIN = "https://www.nextlogs.online";
-
-function checkoutReturnUrl(request: NextRequest) {
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const requestHost = forwardedHost || request.nextUrl.host;
-  const hostname = requestHost.split(":")[0].toLowerCase();
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
-    const forwardedProtocol = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-    const protocol = forwardedProtocol === "https" ? "https" : "http";
-    return `${protocol}://${requestHost}/dashboard/wallet`;
-  }
-  if (hostname === "nextlogs.online" || hostname === "www.nextlogs.online") {
-    return `https://${requestHost}/dashboard/wallet`;
-  }
-  return `${CANONICAL_APP_ORIGIN}/dashboard/wallet`;
-}
 
 export async function POST(request: NextRequest) {
   let intentRef: DocumentReference | undefined;
@@ -46,22 +30,28 @@ export async function POST(request: NextRequest) {
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    const payment = await createPocketFiPayment({
+    const virtualAccount = await createPocketFiDynamicAccount({
       amountMinor,
       customerName: user.displayName || user.email.split("@")[0] || "Nextlogs customer",
       customerEmail: user.email,
       customerPhone: phone.replace(/[\s()-]/g, ""),
-      redirectUrl: checkoutReturnUrl(request),
     });
-    if (!payment.payment_id || !payment.payment_link) throw Object.assign(new Error("PocketFi returned an incomplete checkout"), { status: 502 });
 
     await intentRef.set({
-      providerReference: payment.payment_id,
-      providerStatus: payment.status || "pending",
+      providerStatus: "awaiting_transfer",
+      providerAccountNumber: virtualAccount.account.accountNumber,
+      providerBankName: virtualAccount.account.bankName,
+      providerAccountName: virtualAccount.account.accountName,
       status: "pending",
-      checkoutCreatedAt: FieldValue.serverTimestamp(),
+      accountCreatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    return Response.json({ reference: fundingReference, authorizationUrl: payment.payment_link });
+    return Response.json({
+      reference: fundingReference,
+      amountMinor,
+      status: "pending",
+      mode: "dynamic_account",
+      account: virtualAccount.account,
+    });
   } catch (error) {
     if (intentRef) {
       const providerError = error as PocketFiError;

@@ -9,6 +9,7 @@ test("PocketFi credentials remain server-only and sandbox/live URLs are explicit
   const provider = read("src/lib/server/pocketfi.ts");
   const workspace = read("src/components/dashboard/workspace.tsx");
   assert.match(env, /POCKETFI_API_TOKEN=/);
+  assert.match(env, /POCKETFI_SECRET_KEY=/);
   assert.match(env, /POCKETFI_BUSINESS_ID=/);
   assert.match(env, /POCKETFI_API_URL=https:\/\/api\.pocketfi\.ng\/api\/v1/);
   assert.match(provider, /import "server-only"/);
@@ -18,22 +19,20 @@ test("PocketFi credentials remain server-only and sandbox/live URLs are explicit
   assert.doesNotMatch(workspace, /POCKETFI_API_TOKEN|POCKETFI_BUSINESS_ID/);
 });
 
-test("new wallet checkout uses authenticated PocketFi initialization and protected intents", () => {
+test("new wallet funding creates an authenticated PocketFi dynamic account and protected intent", () => {
   const route = read("src/app/api/wallet/fund/route.ts");
   const provider = read("src/lib/server/pocketfi.ts");
   assert.match(route, /requireUser\(request\)/);
   assert.match(route, /walletFundingIntents/);
-  assert.match(route, /createPocketFiPayment/);
+  assert.match(route, /createPocketFiDynamicAccount/);
   assert.match(route, /provider: "pocketfi"/);
-  assert.match(route, /providerReference: payment\.payment_id/);
-  assert.match(route, /customerPhone/);
-  assert.match(provider, /\/checkout\/request/);
-  assert.match(provider, /business_id: businessId\(\)/);
-  assert.match(provider, /redirect_link: input\.redirectUrl/);
+  assert.match(route, /providerAccountNumber: virtualAccount\.account\.accountNumber/);
+  assert.match(route, /mode: "dynamic_account"/);
+  assert.match(provider, /\/virtual-accounts\/create/);
+  assert.match(provider, /businessId: businessId\(\)/);
+  assert.match(provider, /type: "dynamic"/);
+  assert.match(provider, /bank: "kuda"/);
   assert.match(provider, /amount: \(input\.amountMinor \/ 100\)\.toFixed\(2\)/);
-  assert.match(route, /https:\/\/www\.nextlogs\.online/);
-  assert.match(route, /checkoutReturnUrl\(request\)/);
-  assert.match(route, /x-forwarded-host/);
 });
 
 test("PocketFi confirmation verifies payment server-side before idempotent wallet credit", () => {
@@ -56,8 +55,12 @@ test("PocketFi webhook verifies raw-body HMAC-SHA512 signatures and supports dup
   assert.match(webhook, /createHmac\("sha512", secret\)\.update\(raw\)/);
   assert.match(webhook, /timingSafeEqual/);
   assert.match(webhook, /http_pocketfi_signature/);
+  assert.match(webhook, /settlePocketFiDynamicFunding/);
+  assert.match(webhook, /account_number/);
   assert.match(webhook, /settlePocketFiFunding/);
   assert.match(settlement, /if \(intent\.status === "successful"\)/);
+  assert.match(settlement, /providerAccountNumber/);
+  assert.match(settlement, /actualAmount === intent\.amountMinor/);
   assert.match(settlement, /status: "successful"/);
 });
 
@@ -75,6 +78,8 @@ test("wallet funding UI identifies PocketFi without exposing provider credential
   const workspace = read("src/components/dashboard/workspace.tsx");
   const dashboard = read("src/components/dashboard/dashboard-home.tsx");
   assert.match(workspace, /PocketFi/);
+  assert.match(workspace, /Generate transfer account/);
+  assert.match(workspace, /Transfer exactly/);
   assert.match(dashboard, /Add funds through PocketFi/);
   assert.doesNotMatch(workspace, /PAYMONETRA_SECRET_KEY|POCKETFI_API_TOKEN/);
 });

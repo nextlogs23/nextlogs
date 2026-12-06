@@ -12,6 +12,12 @@ export type PocketFiPayment = {
   [key: string]: unknown;
 };
 
+export type PocketFiVirtualAccount = {
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+};
+
 export class PocketFiError extends Error {
   constructor(message: string, public status: number, public providerStatus?: number, public outcomeKnown = false) {
     super(message);
@@ -101,4 +107,37 @@ export async function createPocketFiPayment(input: {
 
 export async function confirmPocketFiPayment(paymentId: string) {
   return request<PocketFiPayment>("/checkout/confirm", { payment_id: paymentId });
+}
+
+function virtualAccountFrom(response: PocketFiPayment) {
+  const data = response.data && typeof response.data === "object" ? response.data as Record<string, unknown> : {};
+  const banks = Array.isArray(response.banks) ? response.banks : Array.isArray(data.banks) ? data.banks : [];
+  const account = banks.find((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")) || response;
+  const bankName = String(account.bankName || account.bank_name || account.bank || "").trim();
+  const accountName = String(account.accountName || account.account_name || "").trim();
+  const accountNumber = String(account.accountNumber || account.account_number || "").replace(/\D/g, "");
+  if (!bankName || !accountName || !/^\d{8,14}$/.test(accountNumber)) {
+    throw new PocketFiError("PocketFi returned incomplete virtual-account details", 502);
+  }
+  return { bankName, accountName, accountNumber } satisfies PocketFiVirtualAccount;
+}
+
+export async function createPocketFiDynamicAccount(input: {
+  amountMinor: number;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+}) {
+  const [firstName, ...rest] = input.customerName.trim().split(/\s+/).filter(Boolean);
+  const response = await request<PocketFiPayment>("/virtual-accounts/create", {
+    first_name: firstName || "Nextlogs",
+    last_name: rest.join(" ") || "Customer",
+    phone: input.customerPhone,
+    email: input.customerEmail,
+    amount: (input.amountMinor / 100).toFixed(2),
+    type: "dynamic",
+    businessId: businessId(),
+    bank: "kuda",
+  });
+  return { ...response, account: virtualAccountFrom(response) };
 }
