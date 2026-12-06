@@ -379,6 +379,13 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
     }
   }
 
+  function chooseOffer(offer: SmsPoolOffer) {
+    setSelected(offer);
+    setPurchaseAttempt(null);
+    setOfferModalOpen(false);
+    window.requestAnimationFrame(() => setSummaryOpen(true));
+  }
+
   function reviewPurchase() {
     const offerId = isRental ? selectedRental?.id : selected?.id;
     if (!offerId) return;
@@ -560,7 +567,7 @@ function ProviderAssignedNumberWorkspace({ mode }: { mode: "one_time" | "rental"
       <button type="button" className="modal-backdrop" onClick={() => setOfferModalOpen(false)} aria-label="Close availability and price selection" />
       <section className="modal-card sms-service-modal sms-offer-modal">
         <div className="sms-service-modal-head"><div><p className="ui-eyebrow">Step 03 · {service?.name || "Service"}</p><h2 id="bloom-offer-modal-title">Availability and price</h2><p>Select a live inventory pool.</p></div><button type="button" onClick={() => setOfferModalOpen(false)} className="table-filter" aria-label="Close availability and price selection"><X size={16} /></button></div>
-        {loading ? <div className="sms-service-modal-loading"><LoaderCircle className="animate-spin" size={24} /><b>Loading live availability…</b><span>Checking provider stock and pricing.</span></div> : offers.length ? <div className="sms-service-modal-grid">{offers.map((offer) => <button type="button" key={offer.id} onClick={() => { setSelected(offer); setPurchaseAttempt(null); setOfferModalOpen(false); setSummaryOpen(true); }} className={selected?.id === offer.id ? "is-selected" : ""}><span><Globe2 size={18} /></span><div><b>{offer.poolName}</b><small>{money(offer.retailPriceMinor)} · {offer.stock > 0 ? `${offer.stock} available` : "Live stock"}</small></div>{selected?.id === offer.id && <Check size={14} />}</button>)}</div> : <EmptyState icon={Globe2} title="No live stock" copy="Try a different service or country." />}
+        {loading ? <div className="sms-service-modal-loading"><LoaderCircle className="animate-spin" size={24} /><b>Loading live availability…</b><span>Checking provider stock and pricing.</span></div> : offers.length ? <div className="sms-service-modal-grid">{offers.map((offer) => <button type="button" key={offer.id} onClick={() => chooseOffer(offer)} className={selected?.id === offer.id ? "is-selected" : ""}><span><Globe2 size={18} /></span><div><b>{offer.poolName}</b><small>{money(offer.retailPriceMinor)} · {offer.stock > 0 ? `${offer.stock} available` : "Live stock"}</small></div>{selected?.id === offer.id && <Check size={14} />}</button>)}</div> : <EmptyState icon={Globe2} title="No live stock" copy="Try a different service or country." />}
       </section>
     </div>}
     {activityOpen && <div className="modal-layer" role="dialog" aria-modal="true" aria-labelledby="number-activity-title">
