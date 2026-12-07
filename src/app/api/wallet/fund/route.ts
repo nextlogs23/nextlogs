@@ -7,14 +7,16 @@ import { reference } from "@/lib/server/references";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
 import { createPocketFiDynamicAccount, PocketFiError, pocketFiMode } from "@/lib/server/pocketfi";
 
-const schema = z.object({ amountMinor: z.number().int().min(10_000).max(100_000_000) });
+const schema = z.object({ amountMinor: z.number().int().min(10_000).max(100_000_000), phone: z.string().trim().min(10).max(24) });
 
 export async function POST(request: NextRequest) {
   let intentRef: DocumentReference | undefined;
   try {
     const user = await requireUser(request);
     await enforceRateLimit(`fund_${user.uid}`, 8, 60 * 60 * 1000);
-    const { amountMinor } = schema.parse(await request.json());
+    const { amountMinor, phone: submittedPhone } = schema.parse(await request.json());
+    const phone = submittedPhone.replace(/[\s()-]/g, "");
+    if (!/^\+?[0-9]{10,15}$/.test(phone)) throw Object.assign(new Error("Enter a valid phone number for PocketFi checkout."), { status: 400 });
     const fundingReference = reference("NXL-FUND");
     intentRef = adminDb().collection("walletFundingIntents").doc(fundingReference);
     await intentRef.create({
@@ -32,7 +34,7 @@ export async function POST(request: NextRequest) {
       amountMinor,
       customerName: user.displayName || user.email.split("@")[0] || "Nextlogs customer",
       customerEmail: user.email,
-      customerPhone: user.phone,
+      customerPhone: phone,
     });
 
     await intentRef.set({
