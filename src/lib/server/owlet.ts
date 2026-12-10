@@ -40,7 +40,7 @@ export function owletConfig() {
     key: process.env.OWLET_API_KEY || "",
     purchasesEnabled: process.env.OWLET_PURCHASES_ENABLED === "true",
     usdNgnRate: Number(process.env.OWLET_USD_NGN_RATE || 0),
-    markupPercent: Math.min(200, Math.max(0, Number(process.env.OWLET_MARKUP_PERCENT || 20))),
+    markupPercent: Math.min(200, Math.max(0, Number(process.env.OWLET_MARKUP_PERCENT || 5))),
     fixedMarkupMinor: Math.max(0, Math.round(Number(process.env.OWLET_FIXED_MARKUP_NGN || 0) * 100)),
   };
 }
