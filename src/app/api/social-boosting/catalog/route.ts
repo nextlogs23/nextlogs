@@ -1,12 +1,12 @@
 import { requireUser, routeError } from "@/lib/server/auth";
-import { orcaConfig, listOrcaServices, retailPriceMinor } from "@/lib/server/orcasmm";
+import { owletConfig, listOwletServices, retailPriceMinor } from "@/lib/server/owlet";
 import { NextRequest } from "next/server";
 
 export async function GET(req: NextRequest) {
   try {
     await requireUser(req);
-    const config = orcaConfig();
-    const services = await listOrcaServices();
+    const config = owletConfig();
+    const services = await listOwletServices();
     return Response.json({
       purchasesEnabled: config.purchasesEnabled && Boolean(config.usdNgnRate),
       pricingConfigured: Boolean(config.usdNgnRate),

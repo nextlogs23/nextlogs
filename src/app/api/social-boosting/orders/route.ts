@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireUser, routeError } from "@/lib/server/auth";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { addOrcaOrder, listOrcaServices, orcaConfig, OrcaSmmError, providerCostMinor, retailPriceMinor } from "@/lib/server/orcasmm";
+import { addOwletOrder, listOwletServices, owletConfig, OwletSmmError, providerCostMinor, retailPriceMinor } from "@/lib/server/owlet";
 import { reference } from "@/lib/server/references";
 import { finalizePurchaseRefund, reservePurchase } from "@/lib/server/wallet";
 
@@ -41,13 +41,13 @@ export async function POST(req: NextRequest) {
   let uid = "", ref = "";
   try {
     const user = await requireUser(req); uid = user.uid;
-    const config = orcaConfig();
+    const config = owletConfig();
     if (!config.purchasesEnabled) throw Object.assign(new Error("Social Media Boosting purchases are disabled while live testing is in progress"), { status: 503 });
     if (!config.usdNgnRate) throw Object.assign(new Error("Social Media Boosting pricing is not configured yet"), { status: 503 });
     await enforceRateLimit(`buy_social_boosting_${uid}`, 10, 60 * 60 * 1000);
     const body = schema.parse(await req.json());
     if (!validPublicLink(body.link)) throw Object.assign(new Error("Enter a valid HTTPS public social-media link"), { status: 400 });
-    const services = await listOrcaServices();
+    const services = await listOwletServices();
     const service = services.find((item) => item.id === body.serviceId);
     if (!service) throw Object.assign(new Error("This social-media service is no longer available"), { status: 409 });
     if (body.quantity < service.min || body.quantity > service.max) throw Object.assign(new Error(`Quantity must be between ${service.min.toLocaleString()} and ${service.max.toLocaleString()}`), { status: 400 });
@@ -56,21 +56,21 @@ export async function POST(req: NextRequest) {
     if (!retail || !providerCost) throw Object.assign(new Error("Retail pricing is not configured for this service"), { status: 503 });
     ref = await orderReference(uid, body.idempotencyKey);
     const metadata = { serviceId: service.id, serviceName: service.name, category: service.category, link: body.link, quantity: body.quantity, unitRateUsd: service.rateUsdPerThousand, providerCostMinor: providerCost, unitRetailMinor: Math.ceil(retail / body.quantity) };
-    const reservation = await reservePurchase({ uid, reference: ref, amountMinor: retail, service: "social_boosting", metadata, providerOrder: { collection: "orcaSmmOrders", data: { userId: uid, status: "processing", provider: "orcasmm", remains: body.quantity, retailPriceMinor: retail, expectedMarginMinor: retail - providerCost, ...metadata, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() } } });
+    const reservation = await reservePurchase({ uid, reference: ref, amountMinor: retail, service: "social_boosting", metadata, providerOrder: { collection: "orcaSmmOrders", data: { userId: uid, status: "processing", provider: "owlet", remains: body.quantity, retailPriceMinor: retail, expectedMarginMinor: retail - providerCost, ...metadata, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() } } });
     if (reservation.idempotent) { const existing = await adminDb().collection("transactions").doc(ref).get(); const data = existing.data() || {}; return Response.json({ reference: ref, status: data.status || "processing", idempotent: true }); }
     try {
-      const result = await addOrcaOrder({ service, link: body.link, quantity: body.quantity, externalId: ref });
-      const updates = { provider: "orcasmm", providerReference: result.providerReference, providerStatus: "Pending", status: "processing", updatedAt: FieldValue.serverTimestamp() };
+      const result = await addOwletOrder({ service, link: body.link, quantity: body.quantity, externalId: ref });
+      const updates = { provider: "owlet", providerReference: result.providerReference, providerStatus: "Pending", status: "processing", updatedAt: FieldValue.serverTimestamp() };
       await Promise.all([adminDb().collection("transactions").doc(ref).set(updates, { merge: true }), adminDb().collection("orcaSmmOrders").doc(ref).set(updates, { merge: true })]);
       return Response.json({ reference: ref, status: "processing", providerReference: result.providerReference });
     } catch (providerError) {
-      if (providerError instanceof OrcaSmmError && providerError.outcomeKnown) {
-        const updates = { provider: "orcasmm", providerStatus: "rejected", status: "failed", lastError: providerError.message, updatedAt: FieldValue.serverTimestamp() };
+      if (providerError instanceof OwletSmmError && providerError.outcomeKnown) {
+        const updates = { provider: "owlet", providerStatus: "rejected", status: "failed", lastError: providerError.message, updatedAt: FieldValue.serverTimestamp() };
         await Promise.all([adminDb().collection("transactions").doc(ref).set(updates, { merge: true }), adminDb().collection("orcaSmmOrders").doc(ref).set(updates, { merge: true })]);
         await finalizePurchaseRefund({ uid, purchaseReference: ref, refundReference: `refund_${ref}`, amountMinor: retail, description: "Refund for rejected Social Media Boosting order", providerReference: ref, providerOrderCollection: "orcaSmmOrders", providerOrderStatus: "refunded", providerOrderUpdates: updates });
         return Response.json({ reference: ref, status: "refunded", message: providerError.message });
       }
-      const updates = { provider: "orcasmm", providerStatus: "provider_review", status: "processing", lastError: providerError instanceof Error ? providerError.message : "OrcaSMM provider error", updatedAt: FieldValue.serverTimestamp() };
+      const updates = { provider: "owlet", providerStatus: "provider_review", status: "processing", lastError: providerError instanceof Error ? providerError.message : "Owlet provider error", updatedAt: FieldValue.serverTimestamp() };
       await Promise.all([adminDb().collection("transactions").doc(ref).set(updates, { merge: true }), adminDb().collection("orcaSmmOrders").doc(ref).set(updates, { merge: true })]);
       return Response.json({ reference: ref, status: "processing", message: "Provider confirmation is pending. Funds remain reserved while the order is reviewed." }, { status: 202 });
     }

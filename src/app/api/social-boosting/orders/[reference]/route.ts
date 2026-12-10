@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest } from "next/server";
 import { requireUser, routeError } from "@/lib/server/auth";
 import { adminDb } from "@/lib/server/firebase-admin";
-import { getOrcaOrderStatus } from "@/lib/server/orcasmm";
+import { getOwletOrderStatus } from "@/lib/server/owlet";
 import { applyWalletEntry, finalizePurchaseRefund } from "@/lib/server/wallet";
 
 function normalizedStatus(value: string) {
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ refe
     const order = snapshot.data();
     if (!snapshot.exists || order?.userId !== user.uid) throw Object.assign(new Error("Social Media Boosting order not found"), { status: 404 });
     if (!order.providerReference) return Response.json({ reference, status: order.status || "processing", remains: order.remains ?? order.quantity });
-    const provider = await getOrcaOrderStatus(String(order.providerReference));
+    const provider = await getOwletOrderStatus(String(order.providerReference));
     const status = normalizedStatus(String(provider.status || "unknown"));
     const remains = Math.max(0, Math.floor(Number(provider.remains || 0)));
     const updates: Record<string, unknown> = { providerStatus: provider.status || "unknown", remains, ...(provider.start_count ? { startCount: Number(provider.start_count) } : {}), updatedAt: FieldValue.serverTimestamp() };
