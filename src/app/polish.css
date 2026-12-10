@@ -1053,7 +1053,13 @@ html.dark .social-service-card>span.social-service-logo{background:#f8fbff}
 .social-platform-filters button>small{display:grid;min-width:21px;height:21px;place-items:center;border-radius:999px;background:color-mix(in srgb,var(--brand) 9%,var(--surface));color:var(--muted);font-size:9px;font-weight:850}
 .social-catalogue-results{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0 12px;color:var(--muted);font-size:10px;font-weight:750}
 .social-catalogue-results button{color:var(--brand);font-size:10px;font-weight:850}
-.social-mobile-order-launcher{display:none}
+.social-mobile-continue{display:none}
+.social-service-option{min-width:0}
+.social-service-card{width:100%}
+.social-load-more{display:flex;width:100%;align-items:center;justify-content:center;gap:8px;margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);padding:12px;color:var(--ink);font-size:11px;font-weight:850}
+.social-load-more:hover{border-color:color-mix(in srgb,var(--brand) 48%,var(--line));color:var(--brand)}
+.social-load-more span{color:var(--muted);font-size:10px;font-weight:700}
+.social-orders-mobile{display:none}
 html.dark .social-platform-filters button{border-color:#1b405d;background:#091e31;color:#e9f3ff}
 html.dark .social-platform-filters button.is-selected{border-color:#397db4;background:#0d2b45}
 html.dark .social-platform-filters button>small{background:#123651;color:#a9c4da}
@@ -1069,23 +1075,48 @@ html.dark .social-platform-filters button>small{background:#123651;color:#a9c4da
   .social-boosting-layout>form{scroll-margin-top:16px}
   .social-boosting-toolbar{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
   .social-catalogue-search{width:100%;min-height:46px}
-  .social-platform-filters{margin-inline:-20px;padding-inline:20px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none;touch-action:pan-x}
+  .social-boosting-hero{align-items:flex-start;flex-direction:row;gap:12px;padding:18px}
+  .social-boosting-hero h2{font-size:clamp(20px,5vw,25px);line-height:1.15}
+  .social-boosting-hero p:last-child{font-size:11px}
+  .social-boosting-hero-badge{display:flex;width:auto;min-width:0;align-items:center;gap:6px;padding:9px 10px}
+  .social-boosting-hero-badge svg{width:16px;height:16px}
+  .social-boosting-hero-badge b{font-size:14px}
+  .social-boosting-hero-badge small{font-size:8px;letter-spacing:.06em}
+  .social-platform-filters{margin-inline:-20px;padding-inline:20px;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;touch-action:pan-x}
   .social-platform-filters::-webkit-scrollbar{display:none}
   .social-platform-filters button{min-height:48px;scroll-snap-align:start}
-  .social-service-card{min-height:76px;padding:14px}
+  .social-service-grid{display:flex;min-width:0;flex-direction:column;gap:8px}
+  .social-service-option{min-width:0}
+  .social-service-card{min-height:74px;padding:12px;transform:none!important;transition:border-color .15s ease,background .15s ease;will-change:auto}
   .social-service-card b{font-size:12px}
   .social-service-card p{font-size:10px}
+  .social-service-card>div{overflow:hidden}
+  .social-mobile-continue{display:flex;width:100%;min-height:40px;align-items:center;justify-content:space-between;margin-top:5px;border:0;border-radius:10px;background:color-mix(in srgb,var(--brand) 9%,var(--surface));padding:0 12px;color:var(--brand);font-size:11px;font-weight:850}
+  .social-mobile-continue svg{flex:0 0 auto}
   .social-boosting-layout .ui-input{min-height:48px;font-size:16px}
   .social-boosting-layout .ui-button-primary{min-height:48px}
-  .social-mobile-order-launcher{position:fixed;right:12px;bottom:calc(158px + env(safe-area-inset-bottom));left:12px;z-index:72;display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid color-mix(in srgb,var(--brand) 38%,var(--line));border-radius:16px;background:var(--surface);padding:10px 12px;box-shadow:0 12px 30px rgba(1,16,34,.2);transform:translateZ(0);will-change:transform}
-  .social-mobile-order-launcher>div{display:grid;min-width:0;gap:2px}
-  .social-mobile-order-launcher small{color:var(--muted);font-size:9px;font-weight:800}
-  .social-mobile-order-launcher b{overflow:hidden;color:var(--ink);font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-  .social-mobile-order-launcher>div span{color:var(--brand);font-size:10px;font-weight:850}
-  .social-mobile-order-launcher>button{display:flex;min-height:42px;flex:0 0 auto;align-items:center;justify-content:center;gap:6px;border-radius:12px;background:var(--brand);padding:0 13px;color:#fff;font-size:11px;font-weight:850}
-  body:has(#social-order-details input:focus) .social-mobile-order-launcher{display:none}
+  .social-orders-panel .table-toolbar{align-items:center;padding:16px}
+  .social-orders-panel .table-toolbar h2{font-size:15px}
+  .social-orders-desktop{display:none}
+  .social-orders-mobile{display:grid;gap:9px;padding:0 14px 14px}
+  .social-order-card{display:grid;gap:10px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);padding:13px}
+  .social-order-card-head{display:flex;min-width:0;align-items:flex-start;justify-content:space-between;gap:10px}
+  .social-order-card-head>div{display:grid;min-width:0;gap:4px}
+  .social-order-card-head small{overflow:hidden;color:var(--muted);font-family:ui-monospace,monospace;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+  .social-order-card-head b{font-size:12px;line-height:1.4}
+  .social-order-card-head .ui-badge{flex:0 0 auto;font-size:9px}
+  .social-order-platform{color:var(--muted);font-size:10px}
+  .social-order-card-meta{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:9px}
+  .social-order-card-meta>span{display:grid;gap:3px;color:var(--muted);font-size:9px}
+  .social-order-card-meta b{color:var(--ink);font-size:12px}
+  .social-order-card-meta small{font-size:9px}
+  .social-order-card .ui-button-secondary{min-height:40px;justify-self:start}
+  .social-orders-mobile+.social-load-more{margin:0 14px 14px;width:calc(100% - 28px)}
 }
 @media(max-width:380px){
-  .social-mobile-order-launcher{right:8px;left:8px;padding:9px}
-  .social-mobile-order-launcher>button{padding:0 10px}
+  .social-boosting-hero{flex-direction:column}
+  .social-boosting-hero-badge{align-self:flex-start}
+  .social-service-card{gap:8px;padding:10px}
+  .social-service-card>span.social-service-logo{width:32px;height:32px}
+  .social-order-card-head{flex-wrap:wrap}
 }

@@ -46,6 +46,8 @@ function platformName(service: SocialService) {
 }
 const money = (minor = 0) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(minor / 100);
 const statusLabel = (value: string) => value.replaceAll("_", " ");
+const SERVICE_BATCH_SIZE = 12;
+const ORDER_BATCH_SIZE = 8;
 
 function OrderStatus({ value }: { value: string }) {
   const status = value.toLowerCase();
@@ -59,6 +61,8 @@ export function SocialBoostingWorkspace() {
   const [orders, setOrders] = useState<SocialOrder[]>([]);
   const [category, setCategory] = useState("all");
   const [query, setQuery] = useState("");
+  const [visibleServiceCount, setVisibleServiceCount] = useState(SERVICE_BATCH_SIZE);
+  const [visibleOrderCount, setVisibleOrderCount] = useState(ORDER_BATCH_SIZE);
   const [selected, setSelected] = useState<SocialService | null>(null);
   const [link, setLink] = useState("");
   const [quantity, setQuantity] = useState("");
@@ -89,9 +93,11 @@ export function SocialBoostingWorkspace() {
     });
     return [{ name: "all", count: services.length }, ...names.map((name) => ({ name, count: counts.get(name) || 0 }))];
   }, [services]);
-  const filtered = services
+  const filtered = useMemo(() => services
     .filter((service) => category === "all" || platformName(service) === category)
-    .filter((service) => `${service.name} ${service.category} ${service.type}`.toLowerCase().includes(query.trim().toLowerCase()));
+    .filter((service) => `${service.name} ${service.category} ${service.type}`.toLowerCase().includes(query.trim().toLowerCase())), [services, category, query]);
+  const visibleServices = filtered.slice(0, visibleServiceCount);
+  const visibleOrders = orders.slice(0, visibleOrderCount);
   const selectedQuantity = Number(quantity);
   const quantityValid = Boolean(selected && Number.isInteger(selectedQuantity) && selectedQuantity >= selected.min && selectedQuantity <= selected.max);
   const estimatedMinor = selected && quantityValid && selected.priceMinor ? Math.ceil(selected.priceMinor * selectedQuantity / selected.min) : 0;
@@ -122,9 +128,61 @@ export function SocialBoostingWorkspace() {
     <header className="workspace-heading"><div><p className="ui-eyebrow">Growth services</p><h1>Social Media Boosting</h1><p>Choose a supported promotion service, provide a public link, and track delivery securely.</p></div><Link href="/dashboard/transactions" className="ui-button-secondary"><History size={15} /> Transaction history</Link></header>
     <section className="social-boosting-hero"><div><p className="ui-eyebrow text-[#9edcff]">Owlet marketplace</p><h2>Grow public content without sharing a password.</h2><p>Only public links are accepted. Never enter a social-media password, cookie, token, or private account credential.</p></div><div className="social-boosting-hero-badge"><ThumbsUp size={22} /><b>{services.length.toLocaleString()}</b><small>live services</small></div></section>
     {!pricingConfigured && <div className="compliance-note mt-5"><ShieldCheck size={18} /><div><b>Catalogue available for review</b><p>Prices are waiting for the USD-to-NGN conversion setting. Purchases remain disabled until pricing is configured.</p></div></div>}
-    <div className="social-boosting-layout mt-5"><section className="ui-card p-5 sm:p-6"><div className="table-toolbar social-boosting-toolbar"><div><p className="ui-eyebrow">Live catalogue</p><h2>Find a boost</h2><p className="social-catalogue-hint">Choose a platform, then select the service that fits your post.</p></div><label className="table-search social-catalogue-search"><Search size={15} /><input aria-label="Search boosting services" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search platform or service" />{query && <button type="button" onClick={() => setQuery("")} aria-label="Clear search"><X size={14} /></button>}</label></div><div className="social-platform-filters" aria-label="Filter services by platform">{platforms.map((item) => { const logo = socialLogoRules.find((rule) => rule.label === item.name); return <button type="button" key={item.name} onClick={() => setCategory(item.name)} className={category === item.name ? "is-selected" : ""} aria-pressed={category === item.name}>{item.name === "all" ? <span className="social-platform-all-icon"><ThumbsUp size={15} /></span> : <span className="social-platform-icon">{logo ? <Image src={logo.src} alt="" aria-hidden="true" width={21} height={21} /> : <b>{item.name.slice(0, 2).toUpperCase()}</b>}</span>}<span>{item.name === "all" ? "All platforms" : item.name}</span><small>{item.count}</small></button>; })}</div><div className="social-catalogue-results"><span>{loading ? "Loading catalogue…" : `${filtered.length.toLocaleString()} ${filtered.length === 1 ? "service" : "services"}`}</span>{(category !== "all" || query) && <button type="button" onClick={() => { setCategory("all"); setQuery(""); }}>Clear filters</button>}</div>{loading ? <div className="service-skeleton-grid">{[1, 2, 3, 4].map((item) => <div key={item} />)}</div> : filtered.length ? <div className="social-service-grid">{filtered.map((service) => { const logo = serviceLogo(service); return <button type="button" key={service.id} onClick={() => choose(service)} className={`social-service-card ${selected?.id === service.id ? "is-selected" : ""}`}><span className={`social-service-logo ${logo ? "" : "is-fallback"}`}>{logo ? <Image src={logo.src} alt="" aria-hidden="true" width={23} height={23} /> : <b aria-hidden="true">{service.category.slice(0, 2).toUpperCase()}</b>}</span><div><small>{platformName(service)} · {service.type}</small><b>{service.name}</b><p>From {service.priceMinor ? money(service.priceMinor) : "provider price"} · min {service.min.toLocaleString()}</p></div>{selected?.id === service.id && <Check size={15} />}</button>; })}</div> : <div className="ui-empty"><b>No matching services</b><p>Try another platform or search term.</p>{(category !== "all" || query) && <button type="button" className="ui-button-secondary mt-3" onClick={() => { setCategory("all"); setQuery(""); }}>Show all services</button>}</div>}</section>
-      <form id="social-order-details" onSubmit={submit} className="ui-card p-5 sm:p-6"><div className="workspace-card-title"><span>02</span><div><h2>Order details</h2><p>Review the selected service before wallet payment.</p></div></div>{selected ? <><div className="social-selected-service"><div><small>Selected service</small><b>{selected.name}</b><span>{selected.category} · {selected.refill ? "refill eligible" : "standard delivery"}</span></div><button type="button" onClick={() => setSelected(null)} aria-label="Clear selected service"><X size={15} /></button></div><label className="ui-label mt-5">Public post or profile link<input required className="ui-input" type="url" value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://…" /></label><label className="ui-label mt-4">Quantity<input required className="ui-input" type="number" min={selected.min} max={selected.max} value={quantity} onChange={(event) => setQuantity(event.target.value)} /><small className="field-hint">Allowed range: {selected.min.toLocaleString()}–{selected.max.toLocaleString()}</small></label><div className="purchase-summary-lines mt-5"><p><span>Platform</span><b>{selected.category}</b></p><p><span>Estimated total</span><b>{estimatedMinor ? money(estimatedMinor) : "—"}</b></p></div><button disabled={!purchasesEnabled || buying || !quantityValid} className="ui-button-primary mt-6 w-full disabled:cursor-not-allowed disabled:opacity-45">{buying ? <LoaderCircle className="animate-spin" size={16} /> : <ArrowRight size={16} />}{purchasesEnabled ? "Review secure purchase" : "Purchases temporarily disabled"}</button></> : <div className="social-order-empty"><Link2 size={24} /><h3>Select a service</h3><p>Choose a live service from the catalogue to enter your public link and quantity.</p></div>}<div className="purchase-safety mt-5"><ShieldCheck size={16} /><p>Wallet funds are reserved atomically. Confirmed failed orders are refunded; provider status is rechecked before settlement.</p></div></form></div>
-    {selected && <div className="social-mobile-order-launcher"><div><small>Selected service</small><b>{selected.name}</b><span>{estimatedMinor ? money(estimatedMinor) : "Enter quantity"}</span></div><button type="button" onClick={focusOrderDetails} aria-label="Continue to order details"><span>Continue</span><ArrowRight size={16} /></button></div>}
-    <section className="ui-card mt-5 overflow-hidden"><div className="table-toolbar"><div><p className="ui-eyebrow">Your activity</p><h2>Social Media Boosting orders</h2></div><button type="button" onClick={() => { setLoading(true); void load(); }} className="table-filter" aria-label="Refresh orders"><RefreshCcw size={15} /></button></div>{orders.length ? <div className="overflow-x-auto"><table className="premium-table"><thead><tr><th>Reference</th><th>Service</th><th>Quantity</th><th>Status</th><th>Amount</th><th>Action</th></tr></thead><tbody>{orders.map((order) => <tr key={order.reference}><td className="font-mono text-[10px]">{order.reference}</td><td><b>{order.serviceName}</b><small className="block text-[10px] text-[var(--muted)]">{order.category}</small></td><td>{order.quantity.toLocaleString()}{order.remains !== null && order.remains !== undefined ? <small className="block text-[10px] text-[var(--muted)]">{order.remains.toLocaleString()} remaining</small> : null}</td><td><OrderStatus value={order.status} /></td><td>{money(order.retailPriceMinor)}</td><td><button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh</button></td></tr>)}</tbody></table></div> : <div className="p-6"><div className="ui-empty"><ExternalLink size={21} /><h3 className="mt-3 text-sm font-black">No boosting orders yet</h3><p className="mt-2 text-xs text-[var(--muted)]">Your provider-backed orders will appear here after checkout is enabled.</p></div></div>}</section>
+    <div className="social-boosting-layout mt-5">
+      <section className="ui-card social-catalogue-panel p-5 sm:p-6">
+        <div className="table-toolbar social-boosting-toolbar">
+          <div><p className="ui-eyebrow">Live catalogue</p><h2>Find a boost</h2><p className="social-catalogue-hint">Choose a platform, then select the service that fits your post.</p></div>
+          <label className="table-search social-catalogue-search"><Search size={15} /><input aria-label="Search boosting services" value={query} onChange={(event) => { setQuery(event.target.value); setVisibleServiceCount(SERVICE_BATCH_SIZE); }} placeholder="Search platform or service" />{query && <button type="button" onClick={() => { setQuery(""); setVisibleServiceCount(SERVICE_BATCH_SIZE); }} aria-label="Clear search"><X size={14} /></button>}</label>
+        </div>
+        <div className="social-platform-filters" aria-label="Filter services by platform">
+          {platforms.map((item) => {
+            const logo = socialLogoRules.find((rule) => rule.label === item.name);
+            return <button type="button" key={item.name} onClick={() => { setCategory(item.name); setVisibleServiceCount(SERVICE_BATCH_SIZE); }} className={category === item.name ? "is-selected" : ""} aria-pressed={category === item.name}>
+              {item.name === "all" ? <span className="social-platform-all-icon"><ThumbsUp size={15} /></span> : <span className="social-platform-icon">{logo ? <Image src={logo.src} alt="" aria-hidden="true" width={21} height={21} /> : <b>{item.name.slice(0, 2).toUpperCase()}</b>}</span>}
+              <span>{item.name === "all" ? "All platforms" : item.name}</span><small>{item.count}</small>
+            </button>;
+          })}
+        </div>
+        <div className="social-catalogue-results"><span>{loading ? "Loading catalogue…" : `Showing ${Math.min(visibleServiceCount, filtered.length)} of ${filtered.length.toLocaleString()} services`}</span>{(category !== "all" || query) && <button type="button" onClick={() => { setCategory("all"); setQuery(""); setVisibleServiceCount(SERVICE_BATCH_SIZE); }}>Clear filters</button>}</div>
+        {loading ? <div className="service-skeleton-grid">{[1, 2, 3, 4].map((item) => <div key={item} />)}</div> : filtered.length ? <>
+          <div className="social-service-grid">{visibleServices.map((service) => {
+            const logo = serviceLogo(service);
+            return <div className="social-service-option" key={service.id}>
+              <button type="button" onClick={() => choose(service)} className={`social-service-card ${selected?.id === service.id ? "is-selected" : ""}`} aria-pressed={selected?.id === service.id}>
+                <span className={`social-service-logo ${logo ? "" : "is-fallback"}`}>{logo ? <Image src={logo.src} alt="" aria-hidden="true" width={23} height={23} /> : <b aria-hidden="true">{service.category.slice(0, 2).toUpperCase()}</b>}</span>
+                <div><small>{platformName(service)} · {service.type}</small><b>{service.name}</b><p>From {service.priceMinor ? money(service.priceMinor) : "provider price"} · min {service.min.toLocaleString()}</p></div>
+                {selected?.id === service.id && <Check size={15} />}
+              </button>
+              {selected?.id === service.id && <button type="button" className="social-mobile-continue" onClick={focusOrderDetails}>Continue with this service <ArrowRight size={15} /></button>}
+            </div>;
+          })}</div>
+          {visibleServices.length < filtered.length && <button type="button" className="social-load-more" onClick={() => setVisibleServiceCount((count) => count + SERVICE_BATCH_SIZE)}>Show more services <span>{filtered.length - visibleServices.length} left</span></button>}
+        </> : <div className="ui-empty"><b>No matching services</b><p>Try another platform or search term.</p>{(category !== "all" || query) && <button type="button" className="ui-button-secondary mt-3" onClick={() => { setCategory("all"); setQuery(""); setVisibleServiceCount(SERVICE_BATCH_SIZE); }}>Show all services</button>}</div>}
+      </section>
+      <form id="social-order-details" onSubmit={submit} className="ui-card p-5 sm:p-6">
+        <div className="workspace-card-title"><span>02</span><div><h2>Order details</h2><p>Review the selected service before wallet payment.</p></div></div>
+        {selected ? <><div className="social-selected-service"><div><small>Selected service</small><b>{selected.name}</b><span>{selected.category} · {selected.refill ? "refill eligible" : "standard delivery"}</span></div><button type="button" onClick={() => setSelected(null)} aria-label="Clear selected service"><X size={15} /></button></div>
+          <label className="ui-label mt-5">Public post or profile link<input required className="ui-input" type="url" value={link} onChange={(event) => setLink(event.target.value)} placeholder="https://…" /></label>
+          <label className="ui-label mt-4">Quantity<input required className="ui-input" type="number" min={selected.min} max={selected.max} value={quantity} onChange={(event) => setQuantity(event.target.value)} /><small className="field-hint">Allowed range: {selected.min.toLocaleString()}–{selected.max.toLocaleString()}</small></label>
+          <div className="purchase-summary-lines mt-5"><p><span>Platform</span><b>{platformName(selected)}</b></p><p><span>Estimated total</span><b>{estimatedMinor ? money(estimatedMinor) : "—"}</b></p></div>
+          <button disabled={!purchasesEnabled || buying || !quantityValid} className="ui-button-primary mt-6 w-full disabled:cursor-not-allowed disabled:opacity-45">{buying ? <LoaderCircle className="animate-spin" size={16} /> : <ArrowRight size={16} />}{purchasesEnabled ? "Review secure purchase" : "Purchases temporarily disabled"}</button>
+        </> : <div className="social-order-empty"><Link2 size={24} /><h3>Select a service</h3><p>Choose a live service from the catalogue to enter your public link and quantity.</p></div>}
+        <div className="purchase-safety mt-5"><ShieldCheck size={16} /><p>Wallet funds are reserved atomically. Confirmed failed orders are refunded; provider status is rechecked before settlement.</p></div>
+      </form>
+    </div>
+
+    <section className="ui-card social-orders-panel mt-5 overflow-hidden">
+      <div className="table-toolbar"><div><p className="ui-eyebrow">Your activity</p><h2>Social Media Boosting orders</h2></div><button type="button" onClick={() => { setLoading(true); void load(); }} className="table-filter" aria-label="Refresh orders"><RefreshCcw size={15} /></button></div>
+      {orders.length ? <>
+        <div className="social-orders-desktop overflow-x-auto"><table className="premium-table"><thead><tr><th>Reference</th><th>Service</th><th>Quantity</th><th>Status</th><th>Amount</th><th>Action</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={order.reference}><td className="font-mono text-[10px]">{order.reference}</td><td><b>{order.serviceName}</b><small className="block text-[10px] text-[var(--muted)]">{order.category}</small></td><td>{order.quantity.toLocaleString()}{order.remains !== null && order.remains !== undefined ? <small className="block text-[10px] text-[var(--muted)]">{order.remains.toLocaleString()} remaining</small> : null}</td><td><OrderStatus value={order.status} /></td><td>{money(order.retailPriceMinor)}</td><td><button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh</button></td></tr>)}</tbody></table></div>
+        <div className="social-orders-mobile">{visibleOrders.map((order) => <article className="social-order-card" key={order.reference}>
+          <div className="social-order-card-head"><div><small>{order.reference}</small><b>{order.serviceName}</b></div><OrderStatus value={order.status} /></div>
+          <p className="social-order-platform">{order.category}</p>
+          <div className="social-order-card-meta"><span>Quantity <b>{order.quantity.toLocaleString()}</b>{order.remains !== null && order.remains !== undefined && <small>{order.remains.toLocaleString()} remaining</small>}</span><span>Amount <b>{money(order.retailPriceMinor)}</b></span></div>
+          <button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh status</button>
+        </article>)}</div>
+        {orders.length > visibleOrderCount && <button type="button" className="social-load-more" onClick={() => setVisibleOrderCount((count) => count + ORDER_BATCH_SIZE)}>Show older orders <span>{orders.length - visibleOrderCount} left</span></button>}
+      </> : <div className="p-6"><div className="ui-empty"><ExternalLink size={21} /><h3 className="mt-3 text-sm font-black">No boosting orders yet</h3><p className="mt-2 text-xs text-[var(--muted)]">Your provider-backed orders will appear here after checkout is enabled.</p></div></div>}
+    </section>
   </>;
 }
