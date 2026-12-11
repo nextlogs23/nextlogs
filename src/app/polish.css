@@ -1126,3 +1126,37 @@ html.dark .social-platform-filters button>small{background:#123651;color:#a9c4da
   .social-service-card>span.social-service-logo{width:32px;height:32px}
   .social-order-card-head{flex-wrap:wrap}
 }
+
+/* Social boosting: keep the catalogue and order form comfortable at every width. */
+@media(max-width:1100px) and (min-width:761px){
+  .social-boosting-layout{grid-template-columns:minmax(0,1fr)}
+  .social-boosting-layout>form{scroll-margin-top:20px}
+}
+@media(max-width:620px){
+  .social-boosting-hero{align-items:stretch;flex-direction:column;gap:16px;padding:20px}
+  .social-boosting-hero-badge{width:100%;justify-content:center}
+  .social-orders-launcher{min-height:70px;padding:12px 13px}
+  .social-orders-launcher>span{width:36px;height:36px}
+  .social-orders-dialog{border-radius:18px}
+  .social-orders-dialog .table-toolbar{align-items:flex-start;padding:15px}
+  .social-orders-dialog-actions{flex:0 0 auto}
+  .social-orders-dialog-actions .table-filter{width:36px;min-width:36px;height:36px}
+}
+@media(max-width:480px){
+  .social-boosting-layout{gap:12px}
+  .social-boosting-layout>section,.social-boosting-layout>form{padding:15px}
+  .social-orders-launcher{gap:10px;border-radius:14px}
+  .social-orders-launcher b{font-size:12px}
+  .social-orders-dialog .table-toolbar{display:flex;flex-direction:column;gap:12px}
+  .social-orders-dialog-actions{align-self:stretch;justify-content:flex-end}
+  .social-order-card .social-order-actions{display:flex;flex-wrap:wrap}
+  .social-order-card .social-order-actions button{flex:1 1 92px;min-width:0}
+}
+@media(max-width:360px){
+  .social-boosting-hero{padding:17px}
+  .social-boosting-hero h2{font-size:21px}
+  .social-boosting-hero p:last-child{font-size:10px}
+  .social-orders-launcher>span{width:34px;height:34px}
+  .social-orders-launcher em{font-size:9px}
+  .social-orders-dialog{width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}
+}
