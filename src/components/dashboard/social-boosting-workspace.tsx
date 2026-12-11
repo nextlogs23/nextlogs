@@ -56,6 +56,10 @@ function OrderStatus({ value }: { value: string }) {
   return <span className={`ui-badge ${good ? "ui-badge-success" : bad ? "ui-badge-danger" : "ui-badge-warning"}`}><Clock3 size={11} />{statusLabel(status)}</span>;
 }
 
+function isCancellable(order: SocialOrder) {
+  return ["processing", "pending", "in_progress"].includes(order.status.toLowerCase()) && Boolean(order.providerReference);
+}
+
 export function SocialBoostingWorkspace() {
   const [services, setServices] = useState<SocialService[]>([]);
   const [orders, setOrders] = useState<SocialOrder[]>([]);
@@ -71,6 +75,7 @@ export function SocialBoostingWorkspace() {
   const [purchasesEnabled, setPurchasesEnabled] = useState(false);
   const [pricingConfigured, setPricingConfigured] = useState(false);
   const [refreshing, setRefreshing] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
 
   const load = () => Promise.all([
     api<{ services: SocialService[]; purchasesEnabled: boolean; pricingConfigured: boolean }>("/api/social-boosting/catalog").then((data) => { setServices(data.services); setPurchasesEnabled(data.purchasesEnabled); setPricingConfigured(data.pricingConfigured); }),
@@ -93,7 +98,7 @@ export function SocialBoostingWorkspace() {
     });
     return [{ name: "all", count: services.length }, ...names.map((name) => ({ name, count: counts.get(name) || 0 }))];
   }, [services]);
-  const filtered = useMemo(() => services
+  const filtered = useMemo(() => [...services].sort((a, b) => (a.priceMinor ?? Number.POSITIVE_INFINITY) - (b.priceMinor ?? Number.POSITIVE_INFINITY) || a.name.localeCompare(b.name))
     .filter((service) => category === "all" || platformName(service) === category)
     .filter((service) => `${service.name} ${service.category} ${service.type}`.toLowerCase().includes(query.trim().toLowerCase())), [services, category, query]);
   const visibleServices = filtered.slice(0, visibleServiceCount);
@@ -123,11 +128,36 @@ export function SocialBoostingWorkspace() {
     catch (error) { toast.error(error instanceof Error ? error.message : "Unable to refresh order status"); }
     finally { setRefreshing(null); }
   }
+  function reorderOrder(order: SocialOrder) {
+    const service = services.find((item) => item.name === order.serviceName && platformName(item) === order.category) || services.find((item) => item.name === order.serviceName);
+    if (!service) return toast.error("This service is no longer available for reorder.");
+    setCategory(platformName(service)); setVisibleServiceCount(SERVICE_BATCH_SIZE); setSelected(service); setLink(order.link); setQuantity(String(Math.min(Math.max(order.quantity, service.min), service.max))); focusOrderDetails();
+  }
+  async function cancelOrder(order: SocialOrder) {
+    if (cancelling) return;
+    setCancelling(order.reference);
+    try { await api(`/api/social-boosting/orders/${order.reference}/cancel`, { method: "POST" }); setOrders((current) => current.map((item) => item.reference === order.reference ? { ...item, status: "cancelling" } : item)); toast.success("Cancellation requested."); }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Unable to cancel this order"); }
+    finally { setCancelling(null); }
+  }
 
   return <>
     <header className="workspace-heading"><div><p className="ui-eyebrow">Growth services</p><h1>Social Media Boosting</h1><p>Choose a supported promotion service, provide a public link, and track delivery securely.</p></div><Link href="/dashboard/transactions" className="ui-button-secondary"><History size={15} /> Transaction history</Link></header>
     <section className="social-boosting-hero"><div><p className="ui-eyebrow text-[#9edcff]">Owlet marketplace</p><h2>Grow public content without sharing a password.</h2><p>Only public links are accepted. Never enter a social-media password, cookie, token, or private account credential.</p></div><div className="social-boosting-hero-badge"><ThumbsUp size={22} /><b>{services.length.toLocaleString()}</b><small>live services</small></div></section>
     {!pricingConfigured && <div className="compliance-note mt-5"><ShieldCheck size={18} /><div><b>Catalogue available for review</b><p>Prices are waiting for the USD-to-NGN conversion setting. Purchases remain disabled until pricing is configured.</p></div></div>}
+    <section className="ui-card social-orders-panel mt-5 overflow-hidden">
+      <div className="table-toolbar"><div><p className="ui-eyebrow">Boosting order history</p><h2>Manage your orders</h2><p className="social-catalogue-hint">Refresh status, reorder a previous boost, or request cancellation while it is still processing.</p></div><button type="button" onClick={() => { setLoading(true); void load(); }} className="table-filter" aria-label="Refresh boosting order history"><RefreshCcw size={15} /></button></div>
+      {orders.length ? <>
+        <div className="social-orders-desktop overflow-x-auto"><table className="premium-table"><thead><tr><th>Reference</th><th>Service</th><th>Quantity</th><th>Status</th><th>Amount</th><th>Actions</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={order.reference}><td className="font-mono text-[10px]">{order.reference}</td><td><b>{order.serviceName}</b><small className="block text-[10px] text-[var(--muted)]">{order.category}</small></td><td>{order.quantity.toLocaleString()}{order.remains !== null && order.remains !== undefined ? <small className="block text-[10px] text-[var(--muted)]">{order.remains.toLocaleString()} remaining</small> : null}</td><td><OrderStatus value={order.status} /></td><td>{money(order.retailPriceMinor)}</td><td><div className="social-order-actions"><button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh</button><button type="button" onClick={() => reorderOrder(order)} className="ui-button-secondary">Reorder</button>{isCancellable(order) && <button type="button" onClick={() => void cancelOrder(order)} disabled={cancelling === order.reference} className="ui-button-danger">{cancelling === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : "Cancel"}</button>}</div></td></tr>)}</tbody></table></div>
+        <div className="social-orders-mobile">{visibleOrders.map((order) => <article className="social-order-card" key={order.reference}>
+          <div className="social-order-card-head"><div><small>{order.reference}</small><b>{order.serviceName}</b></div><OrderStatus value={order.status} /></div>
+          <p className="social-order-platform">{order.category}</p>
+          <div className="social-order-card-meta"><span>Quantity <b>{order.quantity.toLocaleString()}</b>{order.remains !== null && order.remains !== undefined && <small>{order.remains.toLocaleString()} remaining</small>}</span><span>Amount <b>{money(order.retailPriceMinor)}</b></span></div>
+          <div className="social-order-actions"><button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh</button><button type="button" onClick={() => reorderOrder(order)} className="ui-button-secondary">Reorder</button>{isCancellable(order) && <button type="button" onClick={() => void cancelOrder(order)} disabled={cancelling === order.reference} className="ui-button-danger">{cancelling === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : "Cancel"}</button>}</div>
+        </article>)}</div>
+        {orders.length > visibleOrderCount && <button type="button" className="social-load-more" onClick={() => setVisibleOrderCount((count) => count + ORDER_BATCH_SIZE)}>Show older orders <span>{orders.length - visibleOrderCount} left</span></button>}
+      </> : <div className="p-6"><div className="ui-empty"><ExternalLink size={21} /><h3 className="mt-3 text-sm font-black">No boosting orders yet</h3><p className="mt-2 text-xs text-[var(--muted)]">Your orders will appear here with refresh, reorder, and cancellation controls.</p></div></div>}
+    </section>
     <div className="social-boosting-layout mt-5">
       <section className="ui-card social-catalogue-panel p-5 sm:p-6">
         <div className="table-toolbar social-boosting-toolbar">
@@ -171,18 +201,5 @@ export function SocialBoostingWorkspace() {
       </form>
     </div>
 
-    <section className="ui-card social-orders-panel mt-5 overflow-hidden">
-      <div className="table-toolbar"><div><p className="ui-eyebrow">Your activity</p><h2>Social Media Boosting orders</h2></div><button type="button" onClick={() => { setLoading(true); void load(); }} className="table-filter" aria-label="Refresh orders"><RefreshCcw size={15} /></button></div>
-      {orders.length ? <>
-        <div className="social-orders-desktop overflow-x-auto"><table className="premium-table"><thead><tr><th>Reference</th><th>Service</th><th>Quantity</th><th>Status</th><th>Amount</th><th>Action</th></tr></thead><tbody>{visibleOrders.map((order) => <tr key={order.reference}><td className="font-mono text-[10px]">{order.reference}</td><td><b>{order.serviceName}</b><small className="block text-[10px] text-[var(--muted)]">{order.category}</small></td><td>{order.quantity.toLocaleString()}{order.remains !== null && order.remains !== undefined ? <small className="block text-[10px] text-[var(--muted)]">{order.remains.toLocaleString()} remaining</small> : null}</td><td><OrderStatus value={order.status} /></td><td>{money(order.retailPriceMinor)}</td><td><button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh</button></td></tr>)}</tbody></table></div>
-        <div className="social-orders-mobile">{visibleOrders.map((order) => <article className="social-order-card" key={order.reference}>
-          <div className="social-order-card-head"><div><small>{order.reference}</small><b>{order.serviceName}</b></div><OrderStatus value={order.status} /></div>
-          <p className="social-order-platform">{order.category}</p>
-          <div className="social-order-card-meta"><span>Quantity <b>{order.quantity.toLocaleString()}</b>{order.remains !== null && order.remains !== undefined && <small>{order.remains.toLocaleString()} remaining</small>}</span><span>Amount <b>{money(order.retailPriceMinor)}</b></span></div>
-          <button type="button" onClick={() => void refreshOrder(order)} disabled={refreshing === order.reference} className="ui-button-secondary">{refreshing === order.reference ? <LoaderCircle className="animate-spin" size={14} /> : <RefreshCcw size={14} />} Refresh status</button>
-        </article>)}</div>
-        {orders.length > visibleOrderCount && <button type="button" className="social-load-more" onClick={() => setVisibleOrderCount((count) => count + ORDER_BATCH_SIZE)}>Show older orders <span>{orders.length - visibleOrderCount} left</span></button>}
-      </> : <div className="p-6"><div className="ui-empty"><ExternalLink size={21} /><h3 className="mt-3 text-sm font-black">No boosting orders yet</h3><p className="mt-2 text-xs text-[var(--muted)]">Your provider-backed orders will appear here after checkout is enabled.</p></div></div>}
-    </section>
   </>;
 }

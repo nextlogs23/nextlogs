@@ -1060,6 +1060,7 @@ html.dark .social-service-card>span.social-service-logo{background:#f8fbff}
 .social-load-more:hover{border-color:color-mix(in srgb,var(--brand) 48%,var(--line));color:var(--brand)}
 .social-load-more span{color:var(--muted);font-size:10px;font-weight:700}
 .social-orders-mobile{display:none}
+.social-order-actions{display:flex;flex-wrap:wrap;gap:6px}.social-order-actions button{min-height:34px;padding:0 10px;font-size:10px}.social-orders-panel .table-toolbar{align-items:flex-start}.social-orders-panel .table-toolbar>div{min-width:0}
 html.dark .social-platform-filters button{border-color:#1b405d;background:#091e31;color:#e9f3ff}
 html.dark .social-platform-filters button.is-selected{border-color:#397db4;background:#0d2b45}
 html.dark .social-platform-filters button>small{background:#123651;color:#a9c4da}
@@ -1110,7 +1111,8 @@ html.dark .social-platform-filters button>small{background:#123651;color:#a9c4da
   .social-order-card-meta>span{display:grid;gap:3px;color:var(--muted);font-size:9px}
   .social-order-card-meta b{color:var(--ink);font-size:12px}
   .social-order-card-meta small{font-size:9px}
-  .social-order-card .ui-button-secondary{min-height:40px;justify-self:start}
+  .social-order-card .social-order-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .social-order-card .social-order-actions button{width:100%;padding:0 7px}
   .social-orders-mobile+.social-load-more{margin:0 14px 14px;width:calc(100% - 28px)}
 }
 @media(max-width:380px){

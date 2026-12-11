@@ -115,3 +115,13 @@ export async function addOwletOrder(input: { service: OwletService; link: string
 export async function getOwletOrderStatus(providerReference: string) {
   return request<{ charge?: string; start_count?: string; status?: string; remains?: string; currency?: string }>({ action: "status", order: providerReference });
 }
+
+export async function cancelOwletOrder(providerReference: string) {
+  const payload = await request<Array<{ order?: string | number; cancel?: string | number | { error?: string } }>>({ action: "cancel", orders: providerReference });
+  const result = payload?.find((item) => String(item.order) === providerReference);
+  if (!result || !result.cancel || typeof result.cancel === "object") {
+    const message = result && typeof result.cancel === "object" ? result.cancel.error : undefined;
+    throw new OwletSmmError(message || "Owlet did not accept the cancellation request", 409, true);
+  }
+  return { providerReference, cancelReference: String(result.cancel) };
+}
