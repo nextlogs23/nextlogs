@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const officialApiUrl = "https://theowlet.com/api/v2";
+const officialApiUrl = "https://reallysimplesocial.com/api/v2";
 const serviceSchema = z.object({
   service: z.union([z.string(), z.number()]),
   name: z.string(),
@@ -14,7 +14,7 @@ const serviceSchema = z.object({
   dripfeed: z.boolean().optional().default(false),
 });
 
-export type OwletService = {
+export type RssService = {
   id: string;
   name: string;
   type: string;
@@ -28,20 +28,20 @@ export type OwletService = {
   priceMinor?: number;
 };
 
-export class OwletSmmError extends Error {
+export class RssSmmError extends Error {
   constructor(message: string, public status = 502, public outcomeKnown = false) { super(message); }
 }
 
-export function owletConfig() {
-  const apiUrl = process.env.OWLET_API_URL?.replace(/\/$/, "") || officialApiUrl;
-  if (apiUrl !== officialApiUrl) throw new OwletSmmError("OWLET_API_URL must be https://theowlet.com/api/v2", 500, true);
+export function rssConfig() {
+  const apiUrl = process.env.RSS_API_URL?.replace(/\/$/, "") || officialApiUrl;
+  if (apiUrl !== officialApiUrl) throw new RssSmmError("RSS_API_URL must be https://reallysimplesocial.com/api/v2", 500, true);
   return {
     apiUrl,
-    key: process.env.OWLET_API_KEY || "",
-    purchasesEnabled: process.env.OWLET_PURCHASES_ENABLED === "true",
-    usdNgnRate: Number(process.env.OWLET_USD_NGN_RATE || 0),
-    markupPercent: Math.min(200, Math.max(0, Number(process.env.OWLET_MARKUP_PERCENT || 5))),
-    fixedMarkupMinor: Math.max(0, Math.round(Number(process.env.OWLET_FIXED_MARKUP_NGN || 0) * 100)),
+    key: process.env.RSS_API_KEY || "",
+    purchasesEnabled: process.env.RSS_PURCHASES_ENABLED === "true",
+    usdNgnRate: Number(process.env.RSS_USD_NGN_RATE || 0),
+    markupPercent: Math.min(200, Math.max(0, Number(process.env.RSS_MARKUP_PERCENT || 5))),
+    fixedMarkupMinor: Math.max(0, Math.round(Number(process.env.RSS_FIXED_MARKUP_NGN || 0) * 100)),
   };
 }
 
@@ -50,25 +50,25 @@ function numberValue(value: string | number) {
   return Number.isFinite(result) ? result : 0;
 }
 
-function safePublicService(service: OwletService) {
+function safePublicService(service: RssService) {
   const text = `${service.name} ${service.category} ${service.type}`.toLowerCase();
   return !/(password|login|cookie|token|credential|account rental|hack|crack|spam|phishing|adult|nude|explicit)/i.test(text);
 }
 
-export function retailPriceMinor(service: OwletService, quantity: number, config = owletConfig()) {
+export function retailPriceMinor(service: RssService, quantity: number, config = rssConfig()) {
   if (!config.usdNgnRate) return undefined;
   const providerCostMinor = Math.ceil((service.rateUsdPerThousand * quantity / 1000) * config.usdNgnRate * 100);
   return Math.max(1, Math.ceil(providerCostMinor * (1 + config.markupPercent / 100) + config.fixedMarkupMinor));
 }
 
-export function providerCostMinor(service: OwletService, quantity: number, config = owletConfig()) {
+export function providerCostMinor(service: RssService, quantity: number, config = rssConfig()) {
   if (!config.usdNgnRate) return undefined;
   return Math.max(1, Math.ceil((service.rateUsdPerThousand * quantity / 1000) * config.usdNgnRate * 100));
 }
 
 async function request<T>(body: Record<string, string | number>) {
-  const config = owletConfig();
-  if (!config.key) throw new OwletSmmError("Owlet API key is not configured", 503, true);
+  const config = rssConfig();
+  if (!config.key) throw new RssSmmError("Really Simple Social API key is not configured", 503, true);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 15_000);
   try {
@@ -80,24 +80,24 @@ async function request<T>(body: Record<string, string | number>) {
       cache: "no-store",
     });
     const payload = await response.json().catch(() => null) as T | { error?: string } | null;
-    if (!response.ok) throw new OwletSmmError(typeof payload === "object" && payload && "error" in payload ? String(payload.error) : `Owlet returned HTTP ${response.status}`, response.status === 401 || response.status === 403 ? 502 : response.status, true);
-    if (payload && typeof payload === "object" && "error" in payload && payload.error) throw new OwletSmmError(String(payload.error), 409, true);
+    if (!response.ok) throw new RssSmmError(typeof payload === "object" && payload && "error" in payload ? String(payload.error) : `Really Simple Social returned HTTP ${response.status}`, response.status === 401 || response.status === 403 ? 502 : response.status, true);
+    if (payload && typeof payload === "object" && "error" in payload && payload.error) throw new RssSmmError(String(payload.error), 409, true);
     return payload as T;
   } catch (error) {
-    if (error instanceof OwletSmmError) throw error;
-    if (error instanceof Error && error.name === "AbortError") throw new OwletSmmError("Owlet timed out; order confirmation requires status review", 504, false);
-    throw new OwletSmmError("Owlet is temporarily unreachable; order confirmation requires status review", 502, false);
+    if (error instanceof RssSmmError) throw error;
+    if (error instanceof Error && error.name === "AbortError") throw new RssSmmError("Really Simple Social timed out; order confirmation requires status review", 504, false);
+    throw new RssSmmError("Really Simple Social is temporarily unreachable; order confirmation requires status review", 502, false);
   } finally { clearTimeout(timeout); }
 }
 
-export async function listOwletServices() {
+export async function listRssServices() {
   const payload = await request<unknown[]>({ action: "services" });
-  if (!Array.isArray(payload)) throw new OwletSmmError("Owlet returned an invalid service catalogue", 502, true);
+  if (!Array.isArray(payload)) throw new RssSmmError("Really Simple Social returned an invalid service catalogue", 502, true);
   return payload.flatMap((item) => {
     const parsed = serviceSchema.safeParse(item);
     if (!parsed.success) return [];
     const value = parsed.data;
-    const service: OwletService = {
+    const service: RssService = {
       id: String(value.service), name: value.name.trim(), type: value.type, category: value.category,
       rateUsdPerThousand: numberValue(value.rate), min: Math.floor(numberValue(value.min)), max: Math.floor(numberValue(value.max)),
       refill: value.refill, cancel: value.cancel, dripfeed: value.dripfeed,
@@ -106,22 +106,22 @@ export async function listOwletServices() {
   });
 }
 
-export async function addOwletOrder(input: { service: OwletService; link: string; quantity: number; externalId: string }) {
-  const payload = await request<{ order?: string | number }>({ action: "add", service: input.service.id, link: input.link, quantity: input.quantity, external_id: input.externalId });
-  if (!payload?.order) throw new OwletSmmError("Owlet did not return an order reference", 502, true);
+export async function addRssOrder(input: { service: RssService; link: string; quantity: number }) {
+  const payload = await request<{ order?: string | number }>({ action: "add", service: input.service.id, link: input.link, quantity: input.quantity });
+  if (!payload?.order) throw new RssSmmError("Really Simple Social did not return an order reference", 502, true);
   return { providerReference: String(payload.order) };
 }
 
-export async function getOwletOrderStatus(providerReference: string) {
+export async function getRssOrderStatus(providerReference: string) {
   return request<{ charge?: string; start_count?: string; status?: string; remains?: string; currency?: string }>({ action: "status", order: providerReference });
 }
 
-export async function cancelOwletOrder(providerReference: string) {
+export async function cancelRssOrder(providerReference: string) {
   const payload = await request<Array<{ order?: string | number; cancel?: string | number | { error?: string } }>>({ action: "cancel", orders: providerReference });
   const result = payload?.find((item) => String(item.order) === providerReference);
   if (!result || !result.cancel || typeof result.cancel === "object") {
     const message = result && typeof result.cancel === "object" ? result.cancel.error : undefined;
-    throw new OwletSmmError(message || "Owlet did not accept the cancellation request", 409, true);
+    throw new RssSmmError(message || "Really Simple Social did not accept the cancellation request", 409, true);
   }
   return { providerReference, cancelReference: String(result.cancel) };
 }

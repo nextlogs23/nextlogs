@@ -2,7 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { NextRequest } from "next/server";
 import { requireUser, routeError } from "@/lib/server/auth";
 import { adminDb } from "@/lib/server/firebase-admin";
-import { cancelOwletOrder } from "@/lib/server/owlet";
+import { cancelRssOrder } from "@/lib/server/really-simple-social";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ reference: string }> }) {
   try {
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ref
     if (["successful", "completed", "partial", "refunded", "cancelled", "cancelling"].includes(String(order.status).toLowerCase())) {
       throw Object.assign(new Error("This order can no longer be cancelled"), { status: 409 });
     }
-    const result = await cancelOwletOrder(String(order.providerReference));
+    const result = await cancelRssOrder(String(order.providerReference));
     const updates = { status: "cancelling", providerStatus: "Cancellation requested", cancelReference: result.cancelReference, updatedAt: FieldValue.serverTimestamp() };
     await Promise.all([
       orderRef.set(updates, { merge: true }),
