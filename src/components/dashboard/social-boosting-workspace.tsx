@@ -48,6 +48,11 @@ const money = (minor = 0) => new Intl.NumberFormat("en-NG", { style: "currency",
 const statusLabel = (value: string) => value.replaceAll("_", " ");
 const SERVICE_BATCH_SIZE = 12;
 const ORDER_BATCH_SIZE = 8;
+const DEFAULT_SOCIAL_QUANTITY = 1000;
+
+function defaultSocialQuantity(service: SocialService) {
+  return Math.min(Math.max(DEFAULT_SOCIAL_QUANTITY, service.min), service.max);
+}
 
 function OrderStatus({ value }: { value: string }) {
   const status = value.toLowerCase();
@@ -108,7 +113,7 @@ export function SocialBoostingWorkspace() {
   const quantityValid = Boolean(selected && Number.isInteger(selectedQuantity) && selectedQuantity >= selected.min && selectedQuantity <= selected.max);
   const estimatedMinor = selected && quantityValid && selected.priceMinor ? Math.ceil(selected.priceMinor * selectedQuantity / selected.min) : 0;
 
-  function choose(service: SocialService) { setSelected(service); setQuantity(String(service.min)); }
+  function choose(service: SocialService) { setSelected(service); setQuantity(String(defaultSocialQuantity(service))); }
   function focusOrderDetails() {
     document.getElementById("social-order-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
