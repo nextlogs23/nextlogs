@@ -24,6 +24,18 @@ export class PocketFiError extends Error {
   }
 }
 
+const supportedVirtualAccountBanks = new Set(["nomba", "kuda", "paga", "palmpay", "saveheaven"]);
+
+function virtualAccountBank() {
+  const bank = (process.env.POCKETFI_VIRTUAL_ACCOUNT_BANK || "kuda").trim().toLowerCase();
+  if (!supportedVirtualAccountBanks.has(bank)) throw new PocketFiError("PocketFi virtual-account bank must be nomba, kuda, paga, palmpay, or saveheaven", 500, undefined, true);
+  return bank;
+}
+
+function virtualAccountBankName(bank: string) {
+  return bank === "paga" ? "Paga" : bank === "palmpay" ? "PalmPay" : bank === "saveheaven" ? "Saveheaven" : bank.charAt(0).toUpperCase() + bank.slice(1);
+}
+
 function apiToken() {
   const value = process.env.POCKETFI_API_TOKEN?.trim();
   if (!value) throw new PocketFiError("PocketFi wallet funding is not configured", 503);
@@ -155,6 +167,7 @@ export async function createPocketFiDynamicAccount(input: {
   customerPhone?: string;
 }) {
   const [firstName, ...rest] = input.customerName.trim().split(/\s+/).filter(Boolean);
+  const bank = virtualAccountBank();
   const response = await request<PocketFiPayment>("/virtual-accounts/create", {
     first_name: firstName || "Nextlogs",
     last_name: rest.join(" ") || "Customer",
@@ -162,13 +175,13 @@ export async function createPocketFiDynamicAccount(input: {
     amount: (input.amountMinor / 100).toFixed(2),
     type: "dynamic",
     businessId: businessId(),
-    bank: "kuda",
+    bank,
     ...(input.customerPhone?.trim() ? { phone: input.customerPhone.trim() } : {}),
   });
   return {
     ...response,
     account: virtualAccountFrom(response, {
-      bankName: "Kuda",
+      bankName: virtualAccountBankName(bank),
       accountName: input.customerName.trim(),
     }),
   };
