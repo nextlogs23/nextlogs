@@ -24,11 +24,11 @@ export class PocketFiError extends Error {
   }
 }
 
-const supportedVirtualAccountBanks = new Set(["nomba", "kuda", "paga", "palmpay", "saveheaven"]);
+const supportedDynamicVirtualAccountBanks = new Set(["kuda", "saveheaven"]);
 
 function virtualAccountBank() {
   const bank = (process.env.POCKETFI_VIRTUAL_ACCOUNT_BANK || "kuda").trim().toLowerCase();
-  if (!supportedVirtualAccountBanks.has(bank)) throw new PocketFiError("PocketFi virtual-account bank must be nomba, kuda, paga, palmpay, or saveheaven", 500, undefined, true);
+  if (!supportedDynamicVirtualAccountBanks.has(bank)) throw new PocketFiError("PocketFi dynamic accounts currently support only kuda or saveheaven", 500, undefined, true);
   return bank;
 }
 
