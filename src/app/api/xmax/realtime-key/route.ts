@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
   try {
     await requireUser(request);
     const permanentKey = process.env.XMAX_API_KEY;
-    if (!permanentKey) throw Object.assign(new Error("XMAX AI is not configured yet. Add XMAX_API_KEY on the server."), { status: 503 });
+    if (!permanentKey) throw Object.assign(new Error("The realtime video service is not configured yet."), { status: 503 });
 
     const response = await fetch(`${XMAX_API_URL}/temporary-api-key`, {
       method: "POST",
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.success || !payload.data?.temporaryApiKey) {
-      throw Object.assign(new Error(payload.message || "XMAX AI could not create a realtime key"), { status: response.status || 502 });
+      throw Object.assign(new Error("Unable to create a realtime video session key"), { status: response.status || 502 });
     }
 
     return Response.json({

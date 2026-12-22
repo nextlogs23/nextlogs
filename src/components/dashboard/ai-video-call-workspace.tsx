@@ -98,7 +98,7 @@ export function AiVideoCallWorkspace() {
       });
       view.remoteTrack = remoteStream.videoTrack;
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Unable to start the XMAX AI video call.");
+      setError(caught instanceof Error ? caught.message.replace(/xmax\s*ai?/gi, "the video service") : "Unable to start the AI video call.");
       await stopCall();
     }
   }
@@ -110,7 +110,7 @@ export function AiVideoCallWorkspace() {
     <main className="space-y-5">
       <header className="workspace-heading">
         <div>
-          <p className="ui-eyebrow">XMAX AI · Realtime video</p>
+          <p className="ui-eyebrow">Realtime video</p>
           <h1>AI Video Call</h1>
           <p>Start a secure browser session and transform your live camera feed in real time.</p>
         </div>
@@ -120,8 +120,8 @@ export function AiVideoCallWorkspace() {
       <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="ui-card overflow-hidden p-3 sm:p-4">
           <div ref={videoContainer} className="relative min-h-[320px] overflow-hidden rounded-2xl bg-[#071a2a] sm:min-h-[500px]">
-            {status === "idle" && <div className="absolute inset-0 grid place-items-center p-6 text-center text-white"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#0d5d91] text-[#8fddff]"><Video size={30} /></span><h2 className="mt-5 text-xl font-black">Ready for your live session</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#a9c6d9]">Allow camera and microphone access when your browser asks. XMAX will render the realtime result here.</p></div></div>}
-            {(status === "starting" || status === "stopping") && <div className="absolute inset-0 z-10 grid place-items-center bg-[#071a2a]/90 text-center text-white"><div><LoaderCircle className="mx-auto animate-spin" size={30} /><p className="mt-4 text-sm font-bold">{status === "starting" ? "Connecting to XMAX AI…" : "Ending session…"}</p></div></div>}
+            {status === "idle" && <div className="absolute inset-0 grid place-items-center p-6 text-center text-white"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#0d5d91] text-[#8fddff]"><Video size={30} /></span><h2 className="mt-5 text-xl font-black">Ready for your live session</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#a9c6d9]">Allow camera and microphone access when your browser asks. Your realtime result will appear here.</p></div></div>}
+            {(status === "starting" || status === "stopping") && <div className="absolute inset-0 z-10 grid place-items-center bg-[#071a2a]/90 text-center text-white"><div><LoaderCircle className="mx-auto animate-spin" size={30} /><p className="mt-4 text-sm font-bold">{status === "starting" ? "Connecting to the video service…" : "Ending session…"}</p></div></div>}
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <span className={`ui-badge ${status === "live" ? "text-emerald-600" : ""}`}><i className={`mr-1 inline-block h-2 w-2 rounded-full ${status === "live" ? "bg-emerald-500" : "bg-slate-400"}`} />{status === "live" ? "Live session" : "Not connected"}</span>
@@ -131,14 +131,14 @@ export function AiVideoCallWorkspace() {
 
         <aside className="space-y-4">
           <section className="ui-card p-5">
-            <div className="workspace-card-title"><span><Sparkles size={16} /></span><div><h2>Session direction</h2><p>Describe the look you want XMAX to create.</p></div></div>
+            <div className="workspace-card-title"><span><Sparkles size={16} /></span><div><h2>Session direction</h2><p>Describe the look you want the video service to create.</p></div></div>
             <label className="ui-label mt-5">Prompt<textarea className="ui-input min-h-28" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={status !== "idle"} /></label>
             <div className="ui-label mt-5">Reference picture
               {referencePreview ? <div className="relative mt-2 overflow-hidden rounded-xl border border-[var(--line)]"><img src={referencePreview} alt="Selected reference" className="h-40 w-full object-cover" /><button type="button" onClick={clearReferenceImage} disabled={status !== "idle"} className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-lg bg-black/65 text-white" aria-label="Remove reference picture"><X size={15} /></button></div> : <label className="mt-2 flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface-soft)] p-4 text-center text-[var(--muted)] transition hover:border-[var(--brand)]"><ImagePlus size={24} /><span className="text-xs font-bold">Upload a reference picture</span><small className="text-[10px]">PNG, JPG or WEBP · up to 10 MB</small><input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => chooseReferenceImage(event.target.files?.[0])} disabled={status !== "idle"} /></label>}
               {imageError && <small className="mt-2 block text-xs text-red-600">{imageError}</small>}
             </div>
           </section>
-          <section className="ui-card p-5"><div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 shrink-0 text-emerald-600" size={18} /><div><h3 className="text-sm font-black">Private session credentials</h3><p className="mt-2 text-xs leading-5 text-[var(--muted)]">Nextlogs issues a short-lived XMAX key only after authentication. The permanent provider key stays on the server.</p></div></div><div className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><Mic size={14} /> Camera and microphone required</div></section>
+          <section className="ui-card p-5"><div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 shrink-0 text-emerald-600" size={18} /><div><h3 className="text-sm font-black">Private session credentials</h3><p className="mt-2 text-xs leading-5 text-[var(--muted)]">Nextlogs issues a short-lived session key only after authentication. The permanent provider key stays on the server.</p></div></div><div className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><Mic size={14} /> Camera and microphone required</div></section>
           {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-5 text-red-700">{error}</div>}
         </aside>
       </section>
