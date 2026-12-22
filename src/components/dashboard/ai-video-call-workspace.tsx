@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CircleStop, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video } from "lucide-react";
+import { ArrowLeft, CircleStop, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video, X } from "lucide-react";
 import { api } from "@/lib/api-client";
 
 type XmaxRealtimeManager = {
@@ -11,15 +11,16 @@ type XmaxRealtimeManager = {
   close: () => Promise<void>;
 };
 type XmaxVideoView = { attach: (container: HTMLElement) => void; detach: () => void; localTrack?: unknown; remoteTrack?: unknown };
+type XmaxStoredFile = { url: string };
 
 type XmaxSdk = {
   CameraPosition: { front: unknown };
   RealtimeCamera: { position: (position: unknown) => unknown };
   RealtimeConfiguration: new (options: { model: unknown }) => unknown;
-  RealtimeContext: new (options: { prompt: string }) => unknown;
+  RealtimeContext: new (options: { prompt: string; referencePath?: string }) => unknown;
   RealtimeMicrophone: { systemDefault: unknown };
   RealtimeModel: { x2_2: unknown };
-  XmaxClient: new (configuration: unknown) => { createRealtimeManager: (configuration: unknown) => XmaxRealtimeManager };
+  XmaxClient: new (configuration: unknown) => { createRealtimeManager: (configuration: unknown) => XmaxRealtimeManager; createStorageService: () => { uploadImage: (options: { data: Blob; fileName: string; contentType?: string }) => Promise<XmaxStoredFile> } };
   XmaxConfiguration: new (options: { apiKey: string; environment: unknown }) => unknown;
   XmaxEnvironment: { global: unknown };
   XmaxRealtimeDualVideoView: new () => XmaxVideoView;
@@ -30,8 +31,32 @@ export function AiVideoCallWorkspace() {
   const manager = useRef<XmaxRealtimeManager | null>(null);
   const videoView = useRef<XmaxVideoView | null>(null);
   const [prompt, setPrompt] = useState("Create a polished, professional AI video-call look with a clean virtual background.");
+  const [referenceImage, setReferenceImage] = useState<File | null>(null);
+  const [referencePreview, setReferencePreview] = useState("");
+  const [imageError, setImageError] = useState("");
   const [status, setStatus] = useState<"idle" | "starting" | "live" | "stopping">("idle");
   const [error, setError] = useState("");
+
+  function chooseReferenceImage(file?: File) {
+    setImageError("");
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setImageError("Please choose an image file.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setImageError("Please choose an image smaller than 10 MB.");
+      return;
+    }
+    setReferenceImage(file);
+    setReferencePreview(URL.createObjectURL(file));
+  }
+
+  function clearReferenceImage() {
+    setReferenceImage(null);
+    setReferencePreview("");
+    setImageError("");
+  }
 
   async function stopCall() {
     if (!manager.current) return;
@@ -54,6 +79,7 @@ export function AiVideoCallWorkspace() {
       const { temporaryApiKey } = await api<{ temporaryApiKey: string }>("/api/xmax/realtime-key", { method: "POST" });
       const sdk = await import("@xmaxai/web-sdk") as unknown as XmaxSdk;
       const client = new sdk.XmaxClient(new sdk.XmaxConfiguration({ apiKey: temporaryApiKey, environment: sdk.XmaxEnvironment.global }));
+      const referencePath = referenceImage ? (await client.createStorageService().uploadImage({ data: referenceImage, fileName: referenceImage.name, contentType: referenceImage.type })).url : undefined;
       const realtime = client.createRealtimeManager(new sdk.RealtimeConfiguration({ model: sdk.RealtimeModel.x2_2 }));
       const view = new sdk.XmaxRealtimeDualVideoView();
       view.attach(videoContainer.current);
@@ -68,7 +94,7 @@ export function AiVideoCallWorkspace() {
       setStatus("live");
       const remoteStream = await realtime.startGeneration({
         localStream,
-        context: new sdk.RealtimeContext({ prompt: prompt.trim() || "Create a polished AI video-call look." }),
+        context: new sdk.RealtimeContext({ prompt: prompt.trim() || "Create a polished AI video-call look.", referencePath }),
       });
       view.remoteTrack = remoteStream.videoTrack;
     } catch (caught) {
@@ -78,6 +104,7 @@ export function AiVideoCallWorkspace() {
   }
 
   useEffect(() => () => { void manager.current?.close(); videoView.current?.detach(); }, []);
+  useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
 
   return (
     <main className="space-y-5">
@@ -106,6 +133,10 @@ export function AiVideoCallWorkspace() {
           <section className="ui-card p-5">
             <div className="workspace-card-title"><span><Sparkles size={16} /></span><div><h2>Session direction</h2><p>Describe the look you want XMAX to create.</p></div></div>
             <label className="ui-label mt-5">Prompt<textarea className="ui-input min-h-28" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={status !== "idle"} /></label>
+            <div className="ui-label mt-5">Reference picture
+              {referencePreview ? <div className="relative mt-2 overflow-hidden rounded-xl border border-[var(--line)]"><img src={referencePreview} alt="Selected reference" className="h-40 w-full object-cover" /><button type="button" onClick={clearReferenceImage} disabled={status !== "idle"} className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-lg bg-black/65 text-white" aria-label="Remove reference picture"><X size={15} /></button></div> : <label className="mt-2 flex min-h-28 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[var(--line)] bg-[var(--surface-soft)] p-4 text-center text-[var(--muted)] transition hover:border-[var(--brand)]"><ImagePlus size={24} /><span className="text-xs font-bold">Upload a reference picture</span><small className="text-[10px]">PNG, JPG or WEBP · up to 10 MB</small><input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => chooseReferenceImage(event.target.files?.[0])} disabled={status !== "idle"} /></label>}
+              {imageError && <small className="mt-2 block text-xs text-red-600">{imageError}</small>}
+            </div>
           </section>
           <section className="ui-card p-5"><div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 shrink-0 text-emerald-600" size={18} /><div><h3 className="text-sm font-black">Private session credentials</h3><p className="mt-2 text-xs leading-5 text-[var(--muted)]">Nextlogs issues a short-lived XMAX key only after authentication. The permanent provider key stays on the server.</p></div></div><div className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><Mic size={14} /> Camera and microphone required</div></section>
           {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-5 text-red-700">{error}</div>}
