@@ -11,7 +11,7 @@ type XmaxRealtimeManager = {
   close: () => Promise<void>;
   setStateListener: (listener?: (state: { connectionState?: string; reason?: { kind?: string; error?: { code?: string; message?: string } } }) => void) => Promise<void>;
 };
-type XmaxVideoView = { attach: (container: HTMLElement) => void; detach: () => void; localTrack?: unknown; remoteTrack?: unknown };
+type XmaxVideoView = { attach: (container: HTMLElement) => void; detach: () => void; element?: HTMLDivElement; localTrack?: unknown; remoteTrack?: unknown };
 type XmaxStoredFile = { url: string };
 
 type XmaxSdk = {
@@ -95,6 +95,14 @@ export function AiVideoCallWorkspace() {
       realtime = client.createRealtimeManager(new sdk.RealtimeConfiguration({ model: sdk.RealtimeModel.x2_2 }));
       view = new sdk.XmaxRealtimeDualVideoView();
       view.attach(videoContainer.current);
+      // The SDK root element has no width/height (its local/remote children are
+      // absolutely positioned), so it collapses to 0 height and the video is
+      // invisible. Stretch it to fill the stage.
+      if (view.element) {
+        view.element.style.width = "100%";
+        view.element.style.height = "100%";
+        view.element.style.display = "block";
+      }
       videoView.current = view;
       manager.current = realtime;
       await realtime.setStateListener((state) => {
@@ -166,7 +174,7 @@ export function AiVideoCallWorkspace() {
 
       <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="ui-card overflow-hidden p-3 sm:p-4">
-          <div ref={videoContainer} className="relative min-h-[320px] overflow-hidden rounded-2xl bg-[#071a2a] sm:min-h-[500px]">
+          <div ref={videoContainer} className="relative h-[320px] overflow-hidden rounded-2xl bg-[#071a2a] sm:h-[500px]">
             {status === "idle" && <div className="absolute inset-0 grid place-items-center p-6 text-center text-white"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#0d5d91] text-[#8fddff]"><Video size={30} /></span><h2 className="mt-5 text-xl font-black">Ready for your live session</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#a9c6d9]">Allow camera and microphone access when your browser asks. Your realtime result will appear here.</p></div></div>}
             {(status === "starting" || status === "stopping") && <div className="absolute inset-0 z-10 grid place-items-center bg-[#071a2a]/90 text-center text-white"><div><LoaderCircle className="mx-auto animate-spin" size={30} /><p className="mt-4 text-sm font-bold">{status === "starting" ? "Connecting to the video service…" : "Ending session…"}</p></div></div>}
           </div>
