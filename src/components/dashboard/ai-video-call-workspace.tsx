@@ -6,15 +6,17 @@ import { ArrowLeft, CircleStop, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck,
 import { api } from "@/lib/api-client";
 
 type XmaxRealtimeManager = {
-  createLocalCameraStream: (options: unknown) => Promise<{ videoTrack: unknown }>;
+  createLocalCameraStream: (options: { videoFormat?: unknown; camera?: unknown; microphone?: unknown }) => Promise<{ videoTrack: unknown }>;
   startGeneration: (options: { localStream: unknown; context: unknown }) => Promise<{ videoTrack: unknown }>;
   close: () => Promise<void>;
+  setStateListener: (listener?: (state: { connectionState?: string; reason?: { kind?: string; error?: { code?: string; message?: string } } }) => void) => Promise<void>;
 };
 type XmaxVideoView = { attach: (container: HTMLElement) => void; detach: () => void; localTrack?: unknown; remoteTrack?: unknown };
 type XmaxStoredFile = { url: string };
 
 type XmaxSdk = {
   CameraPosition: { front: unknown };
+  RealtimeCameraFormat: { resolution1920x1080: unknown };
   RealtimeCamera: { position: (position: unknown) => unknown };
   RealtimeConfiguration: new (options: { model: unknown }) => unknown;
   RealtimeContext: new (options: { prompt: string; referencePath?: string }) => unknown;
@@ -59,14 +61,21 @@ export function AiVideoCallWorkspace() {
   }
 
   async function stopCall() {
-    if (!manager.current) return;
-    setStatus("stopping");
+    const activeManager = manager.current;
+    const activeView = videoView.current;
+    manager.current = null;
+    videoView.current = null;
+    if (!activeManager && !activeView) {
+      setStatus("idle");
+      return;
+    }
+    if (activeManager) setStatus("stopping");
     try {
-      await manager.current.close();
+      await activeManager?.close();
+    } catch {
+      // The session may already be closed; always detach the view below.
     } finally {
-      videoView.current?.detach();
-      manager.current = null;
-      videoView.current = null;
+      activeView?.detach();
       setStatus("idle");
     }
   }
@@ -75,35 +84,73 @@ export function AiVideoCallWorkspace() {
     if (!videoContainer.current || status !== "idle") return;
     setStatus("starting");
     setError("");
+    let realtime: XmaxRealtimeManager | null = null;
+    let view: XmaxVideoView | null = null;
     try {
       const { temporaryApiKey } = await api<{ temporaryApiKey: string }>("/api/xmax/realtime-key", { method: "POST" });
+      if (!temporaryApiKey) throw new Error("Unable to obtain a session key. Please try again.");
       const sdk = await import("@xmaxai/web-sdk") as unknown as XmaxSdk;
       const client = new sdk.XmaxClient(new sdk.XmaxConfiguration({ apiKey: temporaryApiKey, environment: sdk.XmaxEnvironment.global }));
       const referencePath = referenceImage ? (await client.createStorageService().uploadImage({ data: referenceImage, fileName: referenceImage.name, contentType: referenceImage.type })).url : undefined;
-      const realtime = client.createRealtimeManager(new sdk.RealtimeConfiguration({ model: sdk.RealtimeModel.x2_2 }));
-      const view = new sdk.XmaxRealtimeDualVideoView();
+      realtime = client.createRealtimeManager(new sdk.RealtimeConfiguration({ model: sdk.RealtimeModel.x2_2 }));
+      view = new sdk.XmaxRealtimeDualVideoView();
       view.attach(videoContainer.current);
       videoView.current = view;
       manager.current = realtime;
+      await realtime.setStateListener((state) => {
+        if (manager.current !== realtime) return;
+        if (state.reason?.kind === "failure") {
+          const failure = state.reason.error;
+          setError(failure?.message ? `${failure.code ? `${failure.code}: ` : ""}${failure.message}` : "The video session failed. Please try again.");
+          void stopCall();
+        } else if (state.connectionState === "Generating" || state.connectionState === "Starting") {
+          setStatus("live");
+        }
+      });
 
       const localStream = await realtime.createLocalCameraStream({
+        // Explicit landscape preset supported by x2_2 (see SDK README/quickstart).
+        // Omitting it fell back to a portrait default that mismatched this landscape stage.
+        videoFormat: sdk.RealtimeCameraFormat.resolution1920x1080,
         camera: sdk.RealtimeCamera.position(sdk.CameraPosition.front),
         microphone: sdk.RealtimeMicrophone.systemDefault,
       });
       view.localTrack = localStream.videoTrack;
-      setStatus("live");
       const remoteStream = await realtime.startGeneration({
         localStream,
         context: new sdk.RealtimeContext({ prompt: prompt.trim() || "Create a polished AI video-call look.", referencePath }),
       });
       view.remoteTrack = remoteStream.videoTrack;
+      setStatus("live");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message.replace(/xmax\s*ai?/gi, "the video service") : "Unable to start the AI video call.");
-      await stopCall();
+      const message = caught instanceof Error ? caught.message : "Unable to start the AI video call.";
+      console.error("[ai-video-call] start failed", caught);
+      setError(message);
+      // Always reset refs/status, even when the failure happened before a
+      // manager existed (key request or upload). Previously stopCall()
+      // returned early in that case, leaving the page stuck on
+      // "Connecting…" with Start disabled forever.
+      if (manager.current === realtime) manager.current = null;
+      if (videoView.current === view) videoView.current = null;
+      try {
+        await realtime?.close();
+      } catch {
+        // Ignore: cleanup below still resets the UI.
+      } finally {
+        view?.detach();
+        setStatus("idle");
+      }
     }
   }
 
-  useEffect(() => () => { void manager.current?.close(); videoView.current?.detach(); }, []);
+  useEffect(() => () => {
+    const activeManager = manager.current;
+    const activeView = videoView.current;
+    manager.current = null;
+    videoView.current = null;
+    void activeManager?.close().catch(() => {});
+    activeView?.detach();
+  }, []);
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
 
   return (

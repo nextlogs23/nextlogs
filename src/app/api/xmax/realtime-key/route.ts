@@ -1,6 +1,9 @@
 import { NextRequest } from "next/server";
 import { requireUser, routeError } from "@/lib/server/auth";
 
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
 const XMAX_API_URL = process.env.XMAX_API_URL || "https://api.xmax.ai/open/api/v1";
 
 export async function POST(request: NextRequest) {
@@ -21,13 +24,17 @@ export async function POST(request: NextRequest) {
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok || !payload.success || !payload.data?.temporaryApiKey) {
+      console.error("[xmax/realtime-key] temporary key mint failed", response.status, payload?.code, payload?.message);
       throw Object.assign(new Error("Unable to create a realtime video session key"), { status: response.status || 502 });
     }
 
-    return Response.json({
-      temporaryApiKey: payload.data.temporaryApiKey,
-      expireTimestamp: payload.data.expireTimestamp,
-    });
+    return Response.json(
+      {
+        temporaryApiKey: payload.data.temporaryApiKey,
+        expireTimestamp: payload.data.expireTimestamp,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   } catch (error) {
     return routeError(error);
   }
