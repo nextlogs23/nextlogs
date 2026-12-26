@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireUser, routeError } from "@/lib/server/auth";
+import { streamingRemainingSeconds } from "@/lib/server/streaming";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -8,7 +9,13 @@ const XMAX_API_URL = process.env.XMAX_API_URL || "https://api.xmax.ai/open/api/v
 
 export async function POST(request: NextRequest) {
   try {
-    await requireUser(request);
+    const user = await requireUser(request);
+    // Access is sold as timed streaming packages paid from the wallet.
+    // Without an unexpired paid window, no session key is issued.
+    const remainingSeconds = await streamingRemainingSeconds(user.uid);
+    if (remainingSeconds <= 0) {
+      throw Object.assign(new Error("Please buy a streaming package with your wallet balance to start an AI video call."), { status: 402 });
+    }
     const permanentKey = process.env.XMAX_API_KEY;
     if (!permanentKey) throw Object.assign(new Error("The realtime video service is not configured yet."), { status: 503 });
 
@@ -16,8 +23,10 @@ export async function POST(request: NextRequest) {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Api-Key": permanentKey },
       body: JSON.stringify({
-        expireSeconds: 3600,
-        pointsLimit: Number(process.env.XMAX_SESSION_POINTS_LIMIT || 1800),
+        // Match the key lifetime to the paid window (plus a small buffer),
+        // so a 15-minute package cannot stream for an hour.
+        expireSeconds: Math.min(remainingSeconds + 120, 21600),
+        pointsLimit: Number(process.env.XMAX_SESSION_POINTS_LIMIT || remainingSeconds + 300),
         temporaryApiKeySessionLimit: 1,
       }),
       cache: "no-store",

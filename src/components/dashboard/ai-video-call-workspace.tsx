@@ -2,8 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CircleStop, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video, X } from "lucide-react";
+import { ArrowLeft, Check, CircleStop, Clock, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video, WalletCards, X } from "lucide-react";
 import { api } from "@/lib/api-client";
+import { STREAMING_PACKAGES, type StreamingPackage } from "@/lib/streaming-packages";
+
+const money = (minor = 0) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" }).format(minor / 100);
+
+type StreamingAccessState = {
+  active: boolean;
+  packageId: string | null;
+  packageLabel: string | null;
+  expiresAt: string | null;
+  remainingSeconds: number;
+};
+type StreamingStatusResponse = { access: StreamingAccessState; balanceMinor: number; packages: StreamingPackage[] };
 
 type XmaxRealtimeManager = {
   createLocalCameraStream: (options: { videoFormat?: unknown; camera?: unknown; microphone?: unknown }) => Promise<{ videoTrack: unknown }>;
@@ -38,6 +50,63 @@ export function AiVideoCallWorkspace() {
   const [imageError, setImageError] = useState("");
   const [status, setStatus] = useState<"idle" | "starting" | "live" | "stopping">("idle");
   const [error, setError] = useState("");
+  const [access, setAccess] = useState<StreamingAccessState | null>(null);
+  const [balanceMinor, setBalanceMinor] = useState(0);
+  const [accessLoading, setAccessLoading] = useState(true);
+  const [buyingId, setBuyingId] = useState("");
+  const [notice, setNotice] = useState("");
+  const [nowTick, setNowTick] = useState(() => new Date().getTime());
+
+  const accessActive = access?.active ?? false;
+  const remainingSeconds = access?.expiresAt
+    ? Math.max(0, Math.floor((new Date(access.expiresAt).getTime() - nowTick) / 1000))
+    : 0;
+  const hasAccess = accessActive && remainingSeconds > 0;
+
+  function formatRemaining(totalSeconds: number) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const mm = String(minutes).padStart(2, "0");
+    const ss = String(seconds).padStart(2, "0");
+    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  async function refreshAccess() {
+    try {
+      const data = await api<StreamingStatusResponse>("/api/xmax/streaming-access");
+      setAccess(data.access);
+      setBalanceMinor(data.balanceMinor);
+      setNowTick(new Date().getTime());
+      return data;
+    } catch {
+      return null;
+    } finally {
+      setAccessLoading(false);
+    }
+  }
+
+  async function buyPackage(pkg: StreamingPackage) {
+    if (buyingId) return;
+    setBuyingId(pkg.id);
+    setError("");
+    setNotice("");
+    try {
+      const data = await api<{ access: StreamingAccessState; balanceMinor: number }>("/api/xmax/streaming-access/purchase", {
+        method: "POST",
+        body: JSON.stringify({ packageId: pkg.id }),
+      });
+      setAccess(data.access);
+      setBalanceMinor(data.balanceMinor);
+      setNowTick(new Date().getTime());
+      setNotice(`Streaming package activated: ${pkg.label}. You can start your AI video call now.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Unable to complete the purchase.");
+      void refreshAccess();
+    } finally {
+      setBuyingId("");
+    }
+  }
 
   function chooseReferenceImage(file?: File) {
     setImageError("");
@@ -82,6 +151,13 @@ export function AiVideoCallWorkspace() {
 
   async function startCall() {
     if (!videoContainer.current || status !== "idle") return;
+    // Re-check entitlement right before starting; the server also enforces it.
+    const latest = await refreshAccess();
+    const latestExpiry = latest?.access.expiresAt ? new Date(latest.access.expiresAt).getTime() : 0;
+    if (!latest?.access.active || latestExpiry <= new Date().getTime()) {
+      setError("Please buy a streaming package with your wallet balance to start an AI video call.");
+      return;
+    }
     setStatus("starting");
     setError("");
     let realtime: XmaxRealtimeManager | null = null;
@@ -160,6 +236,18 @@ export function AiVideoCallWorkspace() {
     activeView?.detach();
   }, []);
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
+  useEffect(() => { void refreshAccess(); }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(new Date().getTime()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // When the paid window runs out mid-call, end the session.
+  useEffect(() => {
+    if (status === "live" && access?.expiresAt && remainingSeconds <= 0) {
+      setError("Your streaming package has expired. Please buy another package to continue.");
+      void stopCall();
+    }
+  }, [status, remainingSeconds, access?.expiresAt]);
 
   return (
     <main className="space-y-5">
@@ -180,11 +268,44 @@ export function AiVideoCallWorkspace() {
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <span className={`ui-badge ${status === "live" ? "text-emerald-600" : ""}`}><i className={`mr-1 inline-block h-2 w-2 rounded-full ${status === "live" ? "bg-emerald-500" : "bg-slate-400"}`} />{status === "live" ? "Live session" : "Not connected"}</span>
-            {status === "live" ? <button type="button" onClick={() => void stopCall()} className="ui-button-secondary"><CircleStop size={15} /> End call</button> : <button type="button" onClick={() => void startCall()} disabled={status !== "idle"} className="ui-button-primary"><Play size={15} /> Start AI video call</button>}
+            {status === "live" ? <button type="button" onClick={() => void stopCall()} className="ui-button-secondary"><CircleStop size={15} /> End call</button> : <button type="button" onClick={() => void startCall()} disabled={status !== "idle" || !hasAccess} className="ui-button-primary"><Play size={15} />{hasAccess ? "Start AI video call" : "Buy a package to start"}</button>}
           </div>
+          {hasAccess && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700">
+              <Clock size={14} /> {access?.packageLabel ? `${access.packageLabel} active · ` : ""}Time remaining: {formatRemaining(remainingSeconds)}
+            </div>
+          )}
+          {notice && <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700"><Check size={14} /> {notice}</div>}
         </div>
 
         <aside className="space-y-4">
+          <section className="ui-card p-5">
+            <div className="workspace-card-title"><span><WalletCards size={16} /></span><div><h2>Streaming packages</h2><p>Pay from your Nextlogs wallet to unlock AI Video Call.</p></div></div>
+            <div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs font-bold"><span className="text-[var(--muted)]">Wallet balance</span><span>{money(balanceMinor)}</span></div>
+            {accessLoading ? (
+              <p className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><LoaderCircle className="animate-spin" size={14} /> Checking your packages…</p>
+            ) : (
+              <div className="mt-4 space-y-2">
+                {STREAMING_PACKAGES.map((pkg) => {
+                  const affordable = balanceMinor >= pkg.priceMinor;
+                  const isCurrent = access?.packageId === pkg.id && hasAccess;
+                  return (
+                    <div key={pkg.id} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${isCurrent ? "border-emerald-300 bg-emerald-50" : "border-[var(--line)]"}`}>
+                      <div>
+                        <p className="text-sm font-black">{pkg.label}</p>
+                        <p className="text-xs font-bold text-[var(--muted)]">{money(pkg.priceMinor)}{isCurrent ? " · Active" : ""}</p>
+                      </div>
+                      <button type="button" onClick={() => void buyPackage(pkg)} disabled={Boolean(buyingId) || status === "live"} className="ui-button-primary shrink-0 px-3 py-2 text-xs">
+                        {buyingId === pkg.id ? <LoaderCircle className="animate-spin" size={14} /> : isCurrent ? "Buy more time" : "Buy"}
+                      </button>
+                      {!affordable && !isCurrent && <span className="sr-only">Insufficient wallet balance</span>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">Not enough balance? <Link href="/dashboard/wallet" className="font-bold text-[var(--brand)]">Fund your wallet</Link> first, then come back and buy a package. Buying more time adds to your remaining time.</p>
+          </section>
           <section className="ui-card p-5">
             <div className="workspace-card-title"><span><Sparkles size={16} /></span><div><h2>Session direction</h2><p>Describe the look you want the video service to create.</p></div></div>
             <label className="ui-label mt-5">Prompt<textarea className="ui-input min-h-28" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={status !== "idle"} /></label>
