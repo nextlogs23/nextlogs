@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, CircleStop, Clock, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video, WalletCards, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CircleStop, Clock, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video, WalletCards, X } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { STREAMING_PACKAGES, type StreamingPackage } from "@/lib/streaming-packages";
 
@@ -56,6 +56,7 @@ export function AiVideoCallWorkspace() {
   const [buyingId, setBuyingId] = useState("");
   const [notice, setNotice] = useState("");
   const [nowTick, setNowTick] = useState(() => new Date().getTime());
+  const [packagesOpen, setPackagesOpen] = useState(false);
 
   const accessActive = access?.active ?? false;
   const remainingSeconds = access?.expiresAt
@@ -280,33 +281,6 @@ export function AiVideoCallWorkspace() {
 
         <aside className="space-y-4">
           <section className="ui-card p-5">
-            <div className="workspace-card-title"><span><WalletCards size={16} /></span><div><h2>Streaming packages</h2><p>Pay from your Nextlogs wallet to unlock AI Video Call.</p></div></div>
-            <div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs font-bold"><span className="text-[var(--muted)]">Wallet balance</span><span>{money(balanceMinor)}</span></div>
-            {accessLoading ? (
-              <p className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><LoaderCircle className="animate-spin" size={14} /> Checking your packages…</p>
-            ) : (
-              <div className="mt-4 space-y-2">
-                {STREAMING_PACKAGES.map((pkg) => {
-                  const affordable = balanceMinor >= pkg.priceMinor;
-                  const isCurrent = access?.packageId === pkg.id && hasAccess;
-                  return (
-                    <div key={pkg.id} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${isCurrent ? "border-emerald-300 bg-emerald-50" : "border-[var(--line)]"}`}>
-                      <div>
-                        <p className="text-sm font-black">{pkg.label}</p>
-                        <p className="text-xs font-bold text-[var(--muted)]">{money(pkg.priceMinor)}{isCurrent ? " · Active" : ""}</p>
-                      </div>
-                      <button type="button" onClick={() => void buyPackage(pkg)} disabled={Boolean(buyingId) || status === "live"} className="ui-button-primary shrink-0 px-3 py-2 text-xs">
-                        {buyingId === pkg.id ? <LoaderCircle className="animate-spin" size={14} /> : isCurrent ? "Buy more time" : "Buy"}
-                      </button>
-                      {!affordable && !isCurrent && <span className="sr-only">Insufficient wallet balance</span>}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-            <p className="mt-3 text-xs leading-5 text-[var(--muted)]">Not enough balance? <Link href="/dashboard/wallet" className="font-bold text-[var(--brand)]">Fund your wallet</Link> first, then come back and buy a package. Buying more time adds to your remaining time.</p>
-          </section>
-          <section className="ui-card p-5">
             <div className="workspace-card-title"><span><Sparkles size={16} /></span><div><h2>Session direction</h2><p>Describe the look you want the video service to create.</p></div></div>
             <label className="ui-label mt-5">Prompt<textarea className="ui-input min-h-28" value={prompt} onChange={(event) => setPrompt(event.target.value)} disabled={status !== "idle"} /></label>
             <div className="ui-label mt-5">Reference picture
@@ -315,6 +289,10 @@ export function AiVideoCallWorkspace() {
             </div>
           </section>
           <section className="ui-card p-5"><div className="flex items-start gap-3"><ShieldCheck className="mt-0.5 shrink-0 text-emerald-600" size={18} /><div><h3 className="text-sm font-black">Private session credentials</h3><p className="mt-2 text-xs leading-5 text-[var(--muted)]">Nextlogs issues a short-lived session key only after authentication. The permanent provider key stays on the server.</p></div></div><div className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><Mic size={14} /> Camera and microphone required</div></section>
+          <section className="ui-card p-5">
+            <div className="flex items-center justify-between gap-3"><div className="workspace-card-title"><span><WalletCards size={16} /></span><div><h2>Streaming packages</h2><p>Pay from your Nextlogs wallet to unlock AI Video Call.</p></div></div><button type="button" onClick={() => setPackagesOpen((open) => !open)} className="ui-button-secondary shrink-0 px-3 text-xs">{packagesOpen ? "Hide prices" : "View prices"}<ChevronDown size={14} className={packagesOpen ? "rotate-180 transition-transform" : "transition-transform"} /></button></div>
+            {packagesOpen && <><div className="mt-4 flex items-center justify-between rounded-xl bg-[var(--surface-soft)] px-4 py-3 text-xs font-bold"><span className="text-[var(--muted)]">Wallet balance</span><span>{money(balanceMinor)}</span></div>{accessLoading ? <p className="mt-4 flex items-center gap-2 text-xs font-bold text-[var(--muted)]"><LoaderCircle className="animate-spin" size={14} /> Checking your packages…</p> : <div className="mt-4 space-y-2">{STREAMING_PACKAGES.map((pkg) => { const affordable = balanceMinor >= pkg.priceMinor; const isCurrent = access?.packageId === pkg.id && hasAccess; return <div key={pkg.id} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 ${isCurrent ? "border-emerald-300 bg-emerald-50" : "border-[var(--line)]"}`}><div><p className="text-sm font-black">{pkg.label}</p><p className="text-xs font-bold text-[var(--muted)]">{money(pkg.priceMinor)}{isCurrent ? " · Active" : ""}</p></div><button type="button" onClick={() => void buyPackage(pkg)} disabled={Boolean(buyingId) || status === "live"} className="ui-button-primary shrink-0 px-3 py-2 text-xs">{buyingId === pkg.id ? <LoaderCircle className="animate-spin" size={14} /> : isCurrent ? "Buy more time" : "Buy"}</button>{!affordable && !isCurrent && <span className="sr-only">Insufficient wallet balance</span>}</div>; })}</div>}<p className="mt-3 text-xs leading-5 text-[var(--muted)]">Not enough balance? <Link href="/dashboard/wallet" className="font-bold text-[var(--brand)]">Fund your wallet</Link> first, then come back and buy a package. Buying more time adds to your remaining time.</p></>}
+          </section>
           {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-xs leading-5 text-red-700">{error}</div>}
         </aside>
       </section>
