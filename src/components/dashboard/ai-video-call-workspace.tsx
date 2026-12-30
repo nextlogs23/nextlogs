@@ -162,6 +162,7 @@ export function AiVideoCallWorkspace() {
     if (!videoContainer.current || status !== "idle") return;
     setStatus("starting");
     setError("");
+    setNotice("");
     let sessionStarted = false;
     let realtime: XmaxRealtimeManager | null = null;
     let view: XmaxVideoView | null = null;
@@ -264,6 +265,7 @@ export function AiVideoCallWorkspace() {
         }
         view?.detach();
         setStatus("idle");
+        void refreshAccess();
       }
     }
   }

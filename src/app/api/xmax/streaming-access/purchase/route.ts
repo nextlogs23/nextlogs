@@ -35,7 +35,9 @@ export async function POST(request: NextRequest) {
 
       const existingData = accessSnapshot.data() ?? {};
       const existingRemainingSeconds = storedRemainingSeconds(existingData, now);
-      const running = existingData.state === "running";
+      // A failed connection can leave an old record marked running. Do not
+      // let a new purchase inherit that expired timer and drain immediately.
+      const running = existingData.state === "running" && existingRemainingSeconds > 0;
       const remainingSeconds = existingRemainingSeconds + pkg.minutes * 60;
       const nextBalance = currentBalance - pkg.priceMinor;
 
