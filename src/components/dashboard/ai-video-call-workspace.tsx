@@ -101,6 +101,10 @@ export function AiVideoCallWorkspace() {
       setAccess(data.access);
       setBalanceMinor(data.balanceMinor);
       setNowTick(new Date().getTime());
+      // Re-read the no-store endpoint so the Start button immediately reflects
+      // the transaction committed by the server, even if the purchase response
+      // raced with another access refresh.
+      await refreshAccess();
       setNotice(`Streaming package activated: ${pkg.label}. You can start your AI video call now.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to complete the purchase.");
@@ -284,7 +288,7 @@ export function AiVideoCallWorkspace() {
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
             <span className={`ui-badge ${status === "live" ? "text-emerald-600" : ""}`}><i className={`mr-1 inline-block h-2 w-2 rounded-full ${status === "live" ? "bg-emerald-500" : "bg-slate-400"}`} />{status === "live" ? "Live session" : "Not connected"}</span>
-            {status === "live" ? <button type="button" onClick={() => void stopCall()} className="ui-button-secondary"><CircleStop size={15} /> End call</button> : <button type="button" onClick={() => void startCall()} disabled={status !== "idle" || !hasAccess} className="ui-button-primary"><Play size={15} />{hasAccess ? "Start AI video call" : "Buy a package to start"}</button>}
+            {status === "live" ? <button type="button" onClick={() => void stopCall()} className="ui-button-secondary"><CircleStop size={15} /> End call</button> : <button type="button" onClick={() => void startCall()} disabled={status !== "idle"} className="ui-button-primary"><Play size={15} />{hasAccess ? "Start AI video call" : "Check package and start"}</button>}
           </div>
           {hasAccess && (
             <div className="mt-3 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-700">
