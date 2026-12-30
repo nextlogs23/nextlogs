@@ -4,7 +4,7 @@ import { requireUser, routeError } from "@/lib/server/auth";
 import { adminDb } from "@/lib/server/firebase-admin";
 import { reference } from "@/lib/server/references";
 import { findStreamingPackage } from "@/lib/streaming-packages";
-import { getStreamingAccess } from "@/lib/server/streaming";
+import { getStreamingAccess, storedRemainingSeconds } from "@/lib/server/streaming";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +25,6 @@ export async function POST(request: NextRequest) {
     const accessRef = db.collection("streamingAccess").doc(user.uid);
     const purchaseReference = reference("STR");
     const now = Date.now();
-    const windowMs = pkg.minutes * 60 * 1000;
 
     const result = await db.runTransaction(async (tx) => {
       const [walletSnapshot, accessSnapshot] = await Promise.all([tx.get(walletRef), tx.get(accessRef)]);
@@ -34,13 +33,10 @@ export async function POST(request: NextRequest) {
         throw Object.assign(new Error("Insufficient wallet balance. Please fund your wallet and try again."), { status: 409 });
       }
 
-      // Stack onto any unexpired window so paid time is never lost.
-      let base = now;
-      const existingExpiry = accessSnapshot.data()?.expiresAt;
-      const existingMs =
-        existingExpiry && typeof existingExpiry.toDate === "function" ? existingExpiry.toDate().getTime() : NaN;
-      if (!Number.isNaN(existingMs) && existingMs > now) base = existingMs;
-      const expiresAt = new Date(base + windowMs);
+      const existingData = accessSnapshot.data() ?? {};
+      const existingRemainingSeconds = storedRemainingSeconds(existingData, now);
+      const running = existingData.state === "running";
+      const remainingSeconds = existingRemainingSeconds + pkg.minutes * 60;
       const nextBalance = currentBalance - pkg.priceMinor;
 
       tx.set(walletRef, { userId: user.uid, balanceMinor: nextBalance, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -74,11 +70,14 @@ export async function POST(request: NextRequest) {
         priceMinor: pkg.priceMinor,
         reference: purchaseReference,
         purchasedAt: FieldValue.serverTimestamp(),
-        expiresAt,
+        state: running ? "running" : "ready",
+        remainingSeconds,
+        startedAt: running ? existingData.startedAt : null,
+        expiresAt: null,
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
 
-      return { balanceMinor: nextBalance, expiresAt };
+      return { balanceMinor: nextBalance, remainingSeconds };
     });
 
     const access = await getStreamingAccess(user.uid);

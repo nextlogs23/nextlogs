@@ -10,6 +10,7 @@ const money = (minor = 0) => new Intl.NumberFormat("en-NG", { style: "currency",
 
 type StreamingAccessState = {
   active: boolean;
+  running: boolean;
   packageId: string | null;
   packageLabel: string | null;
   expiresAt: string | null;
@@ -59,9 +60,9 @@ export function AiVideoCallWorkspace() {
   const [packagesOpen, setPackagesOpen] = useState(false);
 
   const accessActive = access?.active ?? false;
-  const remainingSeconds = access?.expiresAt
+  const remainingSeconds = access?.running && access.expiresAt
     ? Math.max(0, Math.floor((new Date(access.expiresAt).getTime() - nowTick) / 1000))
-    : 0;
+    : access?.remainingSeconds ?? 0;
   const hasAccess = accessActive && remainingSeconds > 0;
 
   function formatRemaining(totalSeconds: number) {
@@ -142,6 +143,8 @@ export function AiVideoCallWorkspace() {
     if (activeManager) setStatus("stopping");
     try {
       await activeManager?.close();
+      const data = await api<{ access: StreamingAccessState }>("/api/xmax/streaming-access/stop", { method: "POST" });
+      setAccess(data.access);
     } catch {
       // The session may already be closed; always detach the view below.
     } finally {
@@ -154,16 +157,19 @@ export function AiVideoCallWorkspace() {
     if (!videoContainer.current || status !== "idle") return;
     // Re-check entitlement right before starting; the server also enforces it.
     const latest = await refreshAccess();
-    const latestExpiry = latest?.access.expiresAt ? new Date(latest.access.expiresAt).getTime() : 0;
-    if (!latest?.access.active || latestExpiry <= new Date().getTime()) {
+    if (!latest?.access.active || latest.access.remainingSeconds <= 0) {
       setError("Please buy a streaming package with your wallet balance to start an AI video call.");
       return;
     }
     setStatus("starting");
     setError("");
+    let sessionStarted = false;
     let realtime: XmaxRealtimeManager | null = null;
     let view: XmaxVideoView | null = null;
     try {
+      const started = await api<{ access: StreamingAccessState }>("/api/xmax/streaming-access/start", { method: "POST" });
+      setAccess(started.access);
+      sessionStarted = true;
       const { temporaryApiKey } = await api<{ temporaryApiKey: string }>("/api/xmax/realtime-key", { method: "POST" });
       if (!temporaryApiKey) throw new Error("Unable to obtain a session key. Please try again.");
       const sdk = await import("@xmaxai/web-sdk") as unknown as XmaxSdk;
@@ -222,6 +228,14 @@ export function AiVideoCallWorkspace() {
       } catch {
         // Ignore: cleanup below still resets the UI.
       } finally {
+        if (sessionStarted) {
+          try {
+            const stopped = await api<{ access: StreamingAccessState }>("/api/xmax/streaming-access/stop", { method: "POST" });
+            setAccess(stopped.access);
+          } catch {
+            void refreshAccess();
+          }
+        }
         view?.detach();
         setStatus("idle");
       }
@@ -234,6 +248,7 @@ export function AiVideoCallWorkspace() {
     manager.current = null;
     videoView.current = null;
     void activeManager?.close().catch(() => {});
+    if (activeManager) void api("/api/xmax/streaming-access/stop", { method: "POST" }).catch(() => {});
     activeView?.detach();
   }, []);
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
