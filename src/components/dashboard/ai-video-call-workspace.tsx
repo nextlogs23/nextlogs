@@ -160,19 +160,19 @@ export function AiVideoCallWorkspace() {
 
   async function startCall() {
     if (!videoContainer.current || status !== "idle") return;
-    // Re-check entitlement right before starting; the server also enforces it.
-    const latest = await refreshAccess();
-    if (!latest?.access.active || latest.access.remainingSeconds <= 0) {
-      setError("Please buy a streaming package with your wallet balance to start an AI video call.");
-      return;
-    }
     setStatus("starting");
     setError("");
     let sessionStarted = false;
     let realtime: XmaxRealtimeManager | null = null;
     let view: XmaxVideoView | null = null;
     try {
+      // The server transaction is the source of truth: it validates the paid
+      // balance and starts the countdown atomically. Avoid a separate client
+      // refresh here, which can be stale or fail while the entitlement exists.
       const started = await api<{ access: StreamingAccessState }>("/api/xmax/streaming-access/start", { method: "POST" });
+      if (!started.access.active || started.access.remainingSeconds <= 0) {
+        throw new Error("Please buy a streaming package with your wallet balance to start an AI video call.");
+      }
       setAccess(started.access);
       sessionStarted = true;
       const { temporaryApiKey } = await api<{ temporaryApiKey: string }>("/api/xmax/realtime-key", { method: "POST" });
