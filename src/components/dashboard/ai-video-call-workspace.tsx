@@ -165,7 +165,28 @@ export function AiVideoCallWorkspace() {
     let sessionStarted = false;
     let realtime: XmaxRealtimeManager | null = null;
     let view: XmaxVideoView | null = null;
+    let permissionStream: MediaStream | null = null;
     try {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new Error("Camera and microphone access is unavailable. Open Nextlogs in a secure, up-to-date browser.");
+      }
+      try {
+        // Ask for browser permission before starting the paid timer. The SDK
+        // will request/use the same granted devices during session setup.
+        permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      } catch (caught) {
+        const mediaError = caught as { name?: string };
+        if (mediaError.name === "NotAllowedError" || mediaError.name === "PermissionDeniedError") {
+          throw new Error("Camera and microphone access was blocked. Allow both permissions in your browser settings, then try again.");
+        }
+        if (mediaError.name === "NotFoundError") {
+          throw new Error("No camera or microphone was found. Connect both devices and try again.");
+        }
+        throw new Error("Unable to access your camera and microphone. Check your browser permissions and try again.");
+      } finally {
+        permissionStream?.getTracks().forEach((track) => track.stop());
+        permissionStream = null;
+      }
       // The server transaction is the source of truth: it validates the paid
       // balance and starts the countdown atomically. Avoid a separate client
       // refresh here, which can be stale or fail while the entitlement exists.
@@ -307,7 +328,7 @@ export function AiVideoCallWorkspace() {
               {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
             </button>
             {isFullscreen && <button type="button" onClick={() => void document.exitFullscreen()} className="absolute right-16 top-3 z-20 grid h-10 w-10 place-items-center rounded-xl border border-white/20 bg-black/45 text-white backdrop-blur transition hover:bg-black/70" aria-label="Close fullscreen" title="Close fullscreen"><X size={19} /></button>}
-            {status === "idle" && <div className="absolute inset-0 grid place-items-center p-6 text-center text-white"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#0d5d91] text-[#8fddff]"><Video size={30} /></span><h2 className="mt-5 text-xl font-black">Ready for your live session</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#a9c6d9]">Allow camera and microphone access when your browser asks. Your realtime result will appear here.</p></div></div>}
+            {status === "idle" && <div className="absolute inset-0 grid place-items-center p-6 text-center text-white"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#0d5d91] text-[#8fddff]"><Video size={30} /></span><h2 className="mt-5 text-xl font-black">Ready for your live session</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#a9c6d9]">Allow camera and microphone access when your browser asks. Your realtime result will appear here.</p>{error && <p className="mx-auto mt-4 max-w-md rounded-xl border border-red-300/40 bg-red-950/50 px-4 py-3 text-left text-xs font-bold leading-5 text-red-100">{error}</p>}</div></div>}
             {(status === "starting" || status === "stopping") && <div className="absolute inset-0 z-10 grid place-items-center bg-[#071a2a]/90 text-center text-white"><div><LoaderCircle className="mx-auto animate-spin" size={30} /><p className="mt-4 text-sm font-bold">{status === "starting" ? "Connecting to the video service…" : "Ending session…"}</p></div></div>}
           </div>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
