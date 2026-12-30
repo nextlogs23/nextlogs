@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Check, ChevronDown, CircleStop, Clock, ImagePlus, LoaderCircle, Mic, Play, ShieldCheck, Sparkles, Video, WalletCards, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, CircleStop, Clock, ImagePlus, LoaderCircle, Maximize2, Mic, Minimize2, Play, ShieldCheck, Sparkles, Video, WalletCards, X } from "lucide-react";
 import { api } from "@/lib/api-client";
 import { STREAMING_PACKAGES, type StreamingPackage } from "@/lib/streaming-packages";
 
@@ -58,6 +58,7 @@ export function AiVideoCallWorkspace() {
   const [notice, setNotice] = useState("");
   const [nowTick, setNowTick] = useState(() => new Date().getTime());
   const [packagesOpen, setPackagesOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const accessActive = access?.active ?? false;
   const remainingSeconds = access?.running && access.expiresAt
@@ -246,6 +247,20 @@ export function AiVideoCallWorkspace() {
     }
   }
 
+  async function toggleFullscreen() {
+    const container = videoContainer.current;
+    if (!container) return;
+    try {
+      if (document.fullscreenElement === container) {
+        await document.exitFullscreen();
+      } else {
+        await container.requestFullscreen();
+      }
+    } catch {
+      setError("Fullscreen mode is not available in this browser.");
+    }
+  }
+
   useEffect(() => () => {
     const activeManager = manager.current;
     const activeView = videoView.current;
@@ -257,6 +272,11 @@ export function AiVideoCallWorkspace() {
   }, []);
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
   useEffect(() => { void refreshAccess(); }, []);
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(document.fullscreenElement === videoContainer.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
   useEffect(() => {
     const timer = window.setInterval(() => setNowTick(new Date().getTime()), 1000);
     return () => window.clearInterval(timer);
@@ -282,7 +302,10 @@ export function AiVideoCallWorkspace() {
 
       <section className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="ui-card overflow-hidden p-3 sm:p-4">
-          <div ref={videoContainer} className="relative h-[320px] overflow-hidden rounded-2xl bg-[#071a2a] sm:h-[500px]">
+          <div ref={videoContainer} className="relative h-[320px] overflow-hidden rounded-2xl bg-[#071a2a] sm:h-[500px] fullscreen:h-screen fullscreen:w-screen fullscreen:rounded-none">
+            <button type="button" onClick={() => void toggleFullscreen()} className="absolute right-3 top-3 z-20 grid h-10 w-10 place-items-center rounded-xl border border-white/20 bg-black/45 text-white backdrop-blur transition hover:bg-black/70" aria-label={isFullscreen ? "Exit fullscreen" : "View video fullscreen"} title={isFullscreen ? "Exit fullscreen" : "View video fullscreen"}>
+              {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+            </button>
             {status === "idle" && <div className="absolute inset-0 grid place-items-center p-6 text-center text-white"><div><span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#0d5d91] text-[#8fddff]"><Video size={30} /></span><h2 className="mt-5 text-xl font-black">Ready for your live session</h2><p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#a9c6d9]">Allow camera and microphone access when your browser asks. Your realtime result will appear here.</p></div></div>}
             {(status === "starting" || status === "stopping") && <div className="absolute inset-0 z-10 grid place-items-center bg-[#071a2a]/90 text-center text-white"><div><LoaderCircle className="mx-auto animate-spin" size={30} /><p className="mt-4 text-sm font-bold">{status === "starting" ? "Connecting to the video service…" : "Ending session…"}</p></div></div>}
           </div>
